@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+whatsmefy-auth/node_modules/
+
+# Build
+dist/
+whatsmefy-auth/dist/
+
+# Env
+.env
+.env.local
+.env.*.local
+whatsmefy-auth/.env
+
+# Logs / IDE
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.swp
