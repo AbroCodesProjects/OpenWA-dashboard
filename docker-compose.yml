@@ -1,0 +1,11 @@
+services:
+  whatsmefy:
+    build: .
+    env_file: .env
+    ports:
+      - "127.0.0.1:3005:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+

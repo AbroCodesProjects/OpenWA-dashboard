@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="WhatsMefy">
+  <defs>
+    <linearGradient id="wm-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34d27b"/>
+      <stop offset="1" stop-color="#0f9f5a"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="58" fill="url(#wm-bg)"/>
+  <path d="M128 52c-41 0-74 29-74 65 0 20 10 38 26 50l-7 33 33-16c7 2 14 3 22 3 41 0 74-29 74-65s-33-70-74-70z" fill="#fff"/>
+  <path d="M92 104l16 52 20-34 20 34 16-52" fill="none" stroke="#0f9f5a" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
