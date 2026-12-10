@@ -13,6 +13,7 @@ import { autosaverRouter } from './autosaver.js';
 import { attachSocketBridge } from './socketBridge.js';
 import { startAutoReplyWorker, handleIncomingWebhook } from './autoreplyWorker.js';
 import { statsRouter, webhooksRouter, searchRouter } from './features.js';
+import { handlePublicInviteLookup, orgsRouter } from './orgs.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -33,8 +34,10 @@ const health = (req, res) => res.json({ status: 'ok', version: config.version })
 api.get('/health', health);
 api.get('/health/ready', health);
 
+api.get('/auth/invite', handlePublicInviteLookup);
 api.use('/auth', authRouter);
 api.use('/account', authenticate, accountRouter);
+api.use('/orgs', authenticate, orgsRouter);
 api.use('/sessions', authenticate, sessionsRouter);
 api.use('/autoreplies', authenticate, autorepliesRouter);
 api.use('/contacts', authenticate, contactsRouter);
@@ -93,23 +96,25 @@ startAutoReplyWorker();
   process.exit(1);
 }
 
-const server = app.listen(config.port, () => {
-  console.log(`[whatsmefy] gateway v${config.version} listening on :${config.port}`);
-  console.log(`[whatsmefy] OpenWA upstream: ${config.openwaUrl}`);
+const server = app.listen(config.port, '0.0.0.0', () => {
+  console.log(`[whatsmefy] gateway v${config.version} listening on 0.0.0.0:${config.port}`);
+  console.log(`[whatsmefy] OpenWA upstream: ${config.openwaUrl || '(not configured — standalone mode)'}`);
   console.log(`[whatsmefy] sessions per user: ${config.maxSessionsPerUser}, sign-ups ${config.allowSignup ? 'open' : 'closed'}`);
 });
 attachSocketBridge(server);
 
 // Warn early (not fatal) if the OpenWA URL or master key is wrong.
-fetch(`${config.openwaUrl}/api/health`, { signal: AbortSignal.timeout(5000) })
-  .then(res => {
-    if (!res.ok) console.warn(`[whatsmefy] OpenWA health check answered ${res.status}`);
-  })
-  .catch(err => console.warn(`[whatsmefy] Could not reach OpenWA at startup: ${err.message}`));
+if (config.openwaUrl) {
+  fetch(`${config.openwaUrl}/api/health`, { signal: AbortSignal.timeout(5000) })
+    .then(res => {
+      if (!res.ok) console.warn(`[whatsmefy] OpenWA health check answered ${res.status}`);
+    })
+    .catch(err => console.warn(`[whatsmefy] Could not reach OpenWA at startup: ${err.message}`));
+}
 
 const shutdown = signal => {
   console.log(`[whatsmefy] ${signal} received, shutting down`);
-  server.close(() => pool.end().finally(() => process.exit(0)));
+  server.close(() => (pool ? pool.end().finally(() => process.exit(0)) : process.exit(0)));
   setTimeout(() => process.exit(1), 10_000).unref();
 };
 process.on('SIGTERM', () => shutdown('SIGTERM'));

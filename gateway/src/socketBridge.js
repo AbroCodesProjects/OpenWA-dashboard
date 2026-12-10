@@ -3,31 +3,46 @@ import { io as ioClient } from 'socket.io-client';
 import { config } from './config.js';
 import { q } from './db.js';
 import { sha256 } from './security.js';
-import { readCookie } from './auth.js';
+import { readBearerToken, readCookie } from './auth.js';
+import { resolveWorkspaceContext } from './workspaceContext.js';
 
 let eventsNs = null;
 const trackedSessions = new Set();
 let upstreamSocket = null;
 
-async function resolveSocketUser(req) {
+async function resolveSocketUser(req, auth) {
+  const requestedOrgId =
+    (typeof req.headers['x-workspace-org-id'] === 'string' ? req.headers['x-workspace-org-id'] : null) ||
+    (typeof auth?.orgId === 'string' ? auth.orgId : null);
+
   const apiKey = req.headers['x-api-key'];
   if (typeof apiKey === 'string' && apiKey.startsWith('wm_')) {
     const { rows } = await q(
-      `SELECT u.id FROM wm_api_keys k JOIN wm_users u ON u.id = k.user_id
+      `SELECT u.id, u.email, u.name, u.name_prefix FROM wm_api_keys k JOIN wm_users u ON u.id = k.user_id
        WHERE k.key_hash = $1 AND k.revoked_at IS NULL LIMIT 1`,
       [sha256(apiKey)],
     );
-    return rows[0]?.id || null;
+    if (!rows[0]) return null;
+    const actor = { id: rows[0].id, email: rows[0].email, name: rows[0].name, prefix: rows[0].name_prefix };
+    const ctx = await resolveWorkspaceContext(actor, requestedOrgId);
+    return { actorId: actor.id, workspaceUserId: ctx.workspaceOwner.id, orgId: ctx.org.id };
   }
 
-  const token = readCookie(req, config.cookieName);
+  const token =
+    readCookie(req, config.cookieName) ||
+    readBearerToken(req) ||
+    (typeof auth?.sessionToken === 'string' ? auth.sessionToken : null);
   if (!token) return null;
   const { rows } = await q(
-    `SELECT u.id FROM wm_browser_sessions s JOIN wm_users u ON u.id = s.user_id
-     WHERE s.token_hash = $1 AND s.expires_at > now() LIMIT 1`,
+    `SELECT u.id, u.email, u.name, u.name_prefix, s.active_org_id
+       FROM wm_browser_sessions s JOIN wm_users u ON u.id = s.user_id
+      WHERE s.token_hash = $1 AND s.expires_at > now() LIMIT 1`,
     [sha256(token)],
   );
-  return rows[0]?.id || null;
+  if (!rows[0]) return null;
+  const actor = { id: rows[0].id, email: rows[0].email, name: rows[0].name, prefix: rows[0].name_prefix };
+  const ctx = await resolveWorkspaceContext(actor, requestedOrgId || rows[0].active_org_id || null);
+  return { actorId: actor.id, workspaceUserId: ctx.workspaceOwner.id, orgId: ctx.org.id };
 }
 
 function subscribeUpstreamSession(sessionId) {
@@ -67,7 +82,22 @@ export function broadcastSessionEvent(sessionId, event, data, timestamp = new Da
   });
 }
 
+export function broadcastOrgEvent(orgId, event, data, timestamp = new Date().toISOString()) {
+  if (!eventsNs || !orgId || !event) return;
+  eventsNs.to(`org:${orgId}`).emit('message', {
+    type: 'event',
+    timestamp,
+    payload: {
+      event,
+      sessionId: data?.sessionId || data?.assignment?.sessionId || data?.note?.sessionId || '',
+      orgId,
+      data: data || {},
+    },
+  });
+}
+
 function connectUpstreamOpenWA() {
+  if (!config.openwaUrl) return;
   upstreamSocket = ioClient(`${config.openwaUrl}/events`, {
     autoConnect: true,
     reconnection: true,
@@ -112,9 +142,11 @@ export function attachSocketBridge(httpServer) {
 
   eventsNs.use(async (socket, next) => {
     try {
-      const userId = await resolveSocketUser(socket.request);
-      if (!userId) return next(new Error('Unauthorized'));
-      socket.data.userId = userId;
+      const resolved = await resolveSocketUser(socket.request, socket.handshake?.auth);
+      if (!resolved) return next(new Error('Unauthorized'));
+      socket.data.actorId = resolved.actorId;
+      socket.data.workspaceUserId = resolved.workspaceUserId;
+      socket.data.orgId = resolved.orgId;
       next();
     } catch (err) {
       next(err);
@@ -122,7 +154,10 @@ export function attachSocketBridge(httpServer) {
   });
 
   eventsNs.on('connection', socket => {
-    const userId = socket.data.userId;
+    const workspaceUserId = socket.data.workspaceUserId;
+    if (socket.data.orgId) {
+      socket.join(`org:${socket.data.orgId}`);
+    }
 
     socket.on('message', async msg => {
       if (!msg || typeof msg.type !== 'string') return;
@@ -157,10 +192,10 @@ export function attachSocketBridge(httpServer) {
           return;
         }
 
-        // Enforce per-user session ownership
+        // Enforce workspace session ownership
         const { rowCount } = await q(
           `SELECT 1 FROM wm_sessions WHERE user_id = $1 AND openwa_session_id = $2 LIMIT 1`,
-          [userId, sessionId],
+          [workspaceUserId, sessionId],
         ).catch(() => ({ rowCount: 0 }));
 
         if (!rowCount) {
@@ -187,10 +222,12 @@ export function attachSocketBridge(httpServer) {
   });
 
   // Pre-load all active user sessions into upstream subscription set
-  q(`SELECT DISTINCT openwa_session_id FROM wm_sessions`)
-    .then(({ rows }) => {
-      for (const r of rows) trackedSessions.add(r.openwa_session_id);
-      connectUpstreamOpenWA();
-    })
-    .catch(() => connectUpstreamOpenWA());
+  if (config.openwaUrl) {
+    q(`SELECT DISTINCT openwa_session_id FROM wm_sessions`)
+      .then(({ rows }) => {
+        for (const r of rows) trackedSessions.add(r.openwa_session_id);
+        connectUpstreamOpenWA();
+      })
+      .catch(() => connectUpstreamOpenWA());
+  }
 }

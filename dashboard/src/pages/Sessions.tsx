@@ -15,7 +15,6 @@ import {
   Skull,
   Unlink,
   Globe,
-  AlertCircle,
 } from 'lucide-react';
 import {
   sessionApi,
@@ -336,7 +335,7 @@ export function Sessions() {
     void readForPush();
   }, [readForPush]);
 
-  const { isConnected, connectionFailed, reconnect } = useSessionFeed({
+  const { isConnected } = useSessionFeed({
     sessions,
     sessionsRef,
     onQRCode: applyQrPush,
@@ -784,16 +783,40 @@ export function Sessions() {
       {/* The live feed is dead until the operator retries: the socket exhausted its attempts, or the
           server closed it, or the key blocks events:read and gets no feed (its Refresh reads the list
           again). Without this the cards freeze on their last pushed status and a session that has
-          since dropped is indistinguishable from a healthy idle page. */}
-      {false && connectionFailed && (
-        <div className="error-banner" role="alert">
-          <AlertCircle size={20} />
-          <span className="error-banner-text">{t('sessions.feedDisconnected')}</span>
-          <button className="btn-secondary" style={{ marginInlineStart: 'auto' }} onClick={reconnect}>
-            {t('common.refresh')}
-          </button>
+          since dropped is indistinguishable from a healthy idle page.
+          {connectionFailed && (
+            <div className="error-banner" role="alert">
+              <AlertCircle size={20} />
+              <span className="error-banner-text">{t('sessions.feedDisconnected')}</span>
+              <button className="btn-secondary" style={{ marginInlineStart: 'auto' }} onClick={reconnect}>
+                {t('common.refresh')}
+              </button>
+            </div>
+          )} */}
+
+      <div className="sessions-guide-strip" role="note" aria-label="How WhatsApp linking works">
+        <div className="sessions-guide-step">
+          <span className="sessions-guide-num">1</span>
+          <div>
+            <strong>Name your phone line</strong>
+            <span>Click “New Session” and enter a short label like <code>sales-line</code>.</span>
+          </div>
         </div>
-      )}
+        <div className="sessions-guide-step">
+          <span className="sessions-guide-num">2</span>
+          <div>
+            <strong>Scan the QR code</strong>
+            <span>On your phone, open WhatsApp → Settings → Linked Devices → Link a Device.</span>
+          </div>
+        </div>
+        <div className="sessions-guide-step">
+          <span className="sessions-guide-num">3</span>
+          <div>
+            <strong>Start messaging &amp; automating</strong>
+            <span>Once “Ready”, reply from Team Inbox or enable Auto-Reply and Auto-Saver.</span>
+          </div>
+        </div>
+      </div>
 
       <div className="filters-bar">
         <div className="search-input">
@@ -1371,7 +1394,19 @@ export function Sessions() {
             {sessions.length > 0 ? (
               <p>{t('sessions.empty.filtered')}</p>
             ) : (
-              canCreate && <p>{t('sessions.empty.description')}</p>
+              canCreate && (
+                <>
+                  <p>{t('sessions.empty.description')}</p>
+                  <button
+                    type="button"
+                    className="btn-primary sessions-empty-cta"
+                    onClick={() => setShowCreateModal(true)}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    {t('sessions.newSession')}
+                  </button>
+                </>
+              )
             )}
           </div>
         ) : (

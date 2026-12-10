@@ -1,14 +1,41 @@
 import { useState, useCallback, useMemo, type ReactNode } from 'react';
-import type { UserRole, RoleContextType } from '../types/role';
+import type {
+  OrganizationSummary,
+  PendingInviteSummary,
+  RoleContextType,
+  UserRole,
+  WorkspaceInfo,
+  WorkspaceSessionSync,
+} from '../types/role';
 import { RoleContext } from '../hooks/useRole';
 import {
   DENIED_PERMISSIONS_STORAGE_KEY,
+  ORGANIZATIONS_STORAGE_KEY,
+  PENDING_INVITES_STORAGE_KEY,
+  WORKSPACE_STORAGE_KEY,
   getActiveApiKeyId,
+  isUserRole,
   normalizeDeniedPermissions,
   setActiveApiKeyId,
+  setActiveOrgId,
 } from '../utils/authLifecycle';
 
-export function RoleProvider({ children }: { children: ReactNode }) {
+function readJsonStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function RoleProvider({
+  children,
+  onAfterWorkspaceSwitch,
+}: {
+  children: ReactNode;
+  onAfterWorkspaceSwitch?: () => void;
+}) {
   // Per tab, next to the active session actor id it was hydrated for: a role outliving its session
   // (or shared with another tab signed in as a different actor) would gate the UI for the wrong role.
   const [role, setRoleState] = useState<UserRole | null>(() => {
@@ -87,10 +114,75 @@ export function RoleProvider({ children }: { children: ReactNode }) {
     setActiveApiKeyId(newApiKeyId);
   }, []);
 
+  const [workspace, setWorkspaceState] = useState<WorkspaceInfo | null>(() =>
+    readJsonStorage<WorkspaceInfo | null>(WORKSPACE_STORAGE_KEY, null),
+  );
+  const setWorkspace = useCallback((next: WorkspaceInfo | null) => {
+    setWorkspaceState(next);
+    if (next) {
+      sessionStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(next));
+      setActiveOrgId(next.orgId);
+    } else {
+      sessionStorage.removeItem(WORKSPACE_STORAGE_KEY);
+      setActiveOrgId(null);
+    }
+  }, []);
+
+  const [organizations, setOrganizationsState] = useState<OrganizationSummary[]>(() =>
+    readJsonStorage<OrganizationSummary[]>(ORGANIZATIONS_STORAGE_KEY, []),
+  );
+  const setOrganizations = useCallback((next: OrganizationSummary[]) => {
+    setOrganizationsState(next);
+    if (next.length > 0) {
+      sessionStorage.setItem(ORGANIZATIONS_STORAGE_KEY, JSON.stringify(next));
+    } else {
+      sessionStorage.removeItem(ORGANIZATIONS_STORAGE_KEY);
+    }
+  }, []);
+
+  const [pendingInvites, setPendingInvitesState] = useState<PendingInviteSummary[]>(() =>
+    readJsonStorage<PendingInviteSummary[]>(PENDING_INVITES_STORAGE_KEY, []),
+  );
+  const setPendingInvites = useCallback((next: PendingInviteSummary[]) => {
+    setPendingInvitesState(next);
+    if (next.length > 0) {
+      sessionStorage.setItem(PENDING_INVITES_STORAGE_KEY, JSON.stringify(next));
+    } else {
+      sessionStorage.removeItem(PENDING_INVITES_STORAGE_KEY);
+    }
+  }, []);
+
   const [sessionEpoch, setSessionEpoch] = useState(0);
   const bumpSessionEpoch = useCallback(() => {
     setSessionEpoch(epoch => epoch + 1);
   }, []);
+
+  const applySessionPayload = useCallback(
+    (payload: WorkspaceSessionSync, options?: { bumpSocket?: boolean; clearCache?: boolean }) => {
+      if (isUserRole(payload.role)) setRole(payload.role);
+      if (payload.scoped !== undefined) setScoped(payload.scoped === true);
+      if (typeof payload.engineType === 'string') setEngineType(payload.engineType);
+      if (typeof payload.apiKeyId === 'string' && payload.apiKeyId.length > 0) setApiKeyId(payload.apiKeyId);
+      if (Array.isArray(payload.deniedPermissions)) setDeniedPermissions(payload.deniedPermissions);
+      if (payload.workspace !== undefined) setWorkspace(payload.workspace ?? null);
+      if (Array.isArray(payload.organizations)) setOrganizations(payload.organizations);
+      if (Array.isArray(payload.pendingInvites)) setPendingInvites(payload.pendingInvites);
+      if (options?.clearCache) onAfterWorkspaceSwitch?.();
+      if (options?.bumpSocket) bumpSessionEpoch();
+    },
+    [
+      setRole,
+      setScoped,
+      setEngineType,
+      setApiKeyId,
+      setDeniedPermissions,
+      setWorkspace,
+      setOrganizations,
+      setPendingInvites,
+      onAfterWorkspaceSwitch,
+      bumpSessionEpoch,
+    ],
+  );
 
   const value = useMemo<RoleContextType>(
     () => ({
@@ -111,6 +203,13 @@ export function RoleProvider({ children }: { children: ReactNode }) {
       setApiKeyId,
       sessionEpoch,
       bumpSessionEpoch,
+      workspace,
+      setWorkspace,
+      organizations,
+      setOrganizations,
+      pendingInvites,
+      setPendingInvites,
+      applySessionPayload,
     }),
     [
       role,
@@ -126,6 +225,13 @@ export function RoleProvider({ children }: { children: ReactNode }) {
       setApiKeyId,
       sessionEpoch,
       bumpSessionEpoch,
+      workspace,
+      setWorkspace,
+      organizations,
+      setOrganizations,
+      pendingInvites,
+      setPendingInvites,
+      applySessionPayload,
     ],
   );
 

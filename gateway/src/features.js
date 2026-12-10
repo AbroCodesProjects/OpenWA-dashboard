@@ -26,6 +26,7 @@ async function getUserSessionIds(userId) {
 }
 
 async function openwaGet(path) {
+  if (!config.openwaUrl) return null;
   const res = await fetch(`${config.openwaUrl}/api${path}`, {
     headers: { 'x-api-key': config.openwaKey, accept: 'application/json' },
     signal: AbortSignal.timeout(30_000),

@@ -15,7 +15,7 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Plus, Send, Smile, X } from 'lucide-react';
+import { Loader2, Plus, Send, Smile, Sparkles, X } from 'lucide-react';
 import { messageApi, type Chat, type MessageType } from '../../services/api';
 import { type ChatMessageView } from '../../utils/chatMessages';
 import { chatTitle } from '../../utils/formatPhone';
@@ -110,6 +110,26 @@ interface ChatComposerProps {
   setAttachment: Dispatch<SetStateAction<StagedAttachment | null>>;
   previewUrl: string | null;
   setPreviewUrl: Dispatch<SetStateAction<string | null>>;
+  teamGreeting?: {
+    template: string;
+    agentName: string;
+    orgName: string;
+    agentRole: string;
+    greetingSentAt?: string | null;
+    onGreetingSent?: () => void;
+  };
+}
+
+function resolveGreetingTemplate(
+  template: string,
+  vars: { customerName: string; agentName: string; orgName: string; agentRole: string },
+): string {
+  return template
+    .replace(/\{\{\s*customer_name\s*\}\}/gi, vars.customerName)
+    .replace(/\{\{\s*agent_name\s*\}\}/gi, vars.agentName)
+    .replace(/\{\{\s*org_name\s*\}\}/gi, vars.orgName)
+    .replace(/\{\{\s*agent_role\s*\}\}/gi, vars.agentRole)
+    .trim();
 }
 
 // The composer half of the chat room: attachment preview, emoji panel, reply banner, and the input
@@ -135,6 +155,7 @@ function ChatComposer({
   setAttachment,
   previewUrl,
   setPreviewUrl,
+  teamGreeting,
 }: ChatComposerProps) {
   const { t } = useTranslation();
   const { canWrite } = useRole();
@@ -471,13 +492,25 @@ function ChatComposer({
     textInputRef.current?.focus();
   };
 
+  const resolvedGreeting = useMemo(() => {
+    if (!teamGreeting?.template?.trim()) return '';
+    return resolveGreetingTemplate(teamGreeting.template, {
+      customerName: chatTitle(activeChat) || 'there',
+      agentName: teamGreeting.agentName || 'Agent',
+      orgName: teamGreeting.orgName || 'Team',
+      agentRole: teamGreeting.agentRole || 'agent',
+    });
+  }, [teamGreeting, activeChat]);
+
   // 7. Handle sending a message / media
-  const handleSend = async (e?: React.FormEvent) => {
+  const handleSend = async (e?: React.FormEvent, overrideText?: string) => {
     if (e) e.preventDefault();
     if (!selectedSessionId || !activeChat) return;
 
+    const isGreetingQuickSend = typeof overrideText === 'string';
+
     // Ahead of the in-flight guard: a slash draft is resolved while an earlier message is still on its way.
-    if (slashActive) {
+    if (!isGreetingQuickSend && slashActive) {
       // Until the list has loaded nobody knows whether the draft names a template, so it is neither sent nor
       // resolved. The field takes focus, where the picker says so, when the Send button was what was pressed.
       if (templatesLoading) {
@@ -493,22 +526,23 @@ function ChatComposer({
       }
     }
 
-    if (sending || textTooLong || templateUnfilled) return;
+    if (sending || (!isGreetingQuickSend && (textTooLong || templateUnfilled))) return;
 
-    const textToSend = messageInput.trim();
-    if (!textToSend && !attachment) return;
+    const textToSend = isGreetingQuickSend ? overrideText.trim() : messageInput.trim();
+    const activeAttachment = isGreetingQuickSend ? null : attachment;
+    if (!textToSend && !activeAttachment) return;
     // The text the picker was closed for, if it goes out in this send: a refusal gives it back as it was.
-    const closedAtSend = slashClosedFor === messageInput;
+    const closedAtSend = !isGreetingQuickSend && slashClosedFor === messageInput;
 
     // With focus in the composer form, the field takes it before the Send button disables (it does once the text is
     // cleared): the browser drops focus from a disabled control to the page, and the next message would be typed
     // nowhere. Skipped when focus is outside the form, or when the Send button was last pressed by a tap: a tap focuses
     // the button in Chromium, and a focused field raises a phone's keyboard.
     const field = textInputRef.current;
-    if (pressRef.current !== 'touch' && field?.form?.contains(document.activeElement)) field.focus();
+    if (!isGreetingQuickSend && pressRef.current !== 'touch' && field?.form?.contains(document.activeElement)) field.focus();
 
     // Text that cannot travel with an audio file stays in the input to be sent as its own message.
-    if (!attachmentIsAudio) setMessageInput('');
+    if (!isGreetingQuickSend && !attachmentIsAudio) setMessageInput('');
     const threadKey = activeThreadKey;
     setSendingByThread(prev => ({ ...prev, [threadKey]: (prev[threadKey] ?? 0) + 1 }));
 
@@ -516,34 +550,34 @@ function ChatComposer({
     // Mirrors the body the gateway stores: image and video keep only the caption, and a document its caption
     // or else its filename. Audio stores none; its filename stands in here because the thread hides a body
     // equal to it.
+    const currentReplyingTo = isGreetingQuickSend ? null : replyingTo;
     const tempMessage: ChatMessageView = {
       id: tempId,
       chatId: activeChat.id,
       from: 'me',
       to: activeChat.id,
-      body: !attachment
+      body: !activeAttachment
         ? textToSend
-        : attachment.mimetype.startsWith('image/') || attachment.mimetype.startsWith('video/')
+        : activeAttachment.mimetype.startsWith('image/') || activeAttachment.mimetype.startsWith('video/')
           ? textToSend
-          : attachment.mimetype.startsWith('audio/')
-            ? attachment.filename
-            : textToSend || attachment.filename,
-      type: attachment ? messageTypeFromMime(attachment.mimetype) : 'text',
+          : activeAttachment.mimetype.startsWith('audio/')
+            ? activeAttachment.filename
+            : textToSend || activeAttachment.filename,
+      type: activeAttachment ? messageTypeFromMime(activeAttachment.mimetype) : 'text',
       direction: 'outgoing',
       status: 'pending',
       createdAt: new Date().toISOString(),
-      metadata: buildOptimisticMetadata(attachment, replyingTo, typeLabel),
+      metadata: buildOptimisticMetadata(activeAttachment, currentReplyingTo, typeLabel),
     };
 
     appendMessage(selectedSessionId, activeChat.id, tempMessage);
     onMessageAppended('outgoing');
 
-    const currentAttachment = attachment;
-    const currentReplyingTo = replyingTo;
+    const currentAttachment = activeAttachment;
     // Clear only a file that is being sent: a pick still being read stages once it lands, so it is not
     // silently dropped by text sent in the meantime.
     if (currentAttachment) handleRemoveAttachment();
-    setReplyingTo(null);
+    if (!isGreetingQuickSend) setReplyingTo(null);
 
     try {
       let result;
@@ -601,11 +635,14 @@ function ChatComposer({
       const snippet = currentAttachment ? typeLabel(messageTypeFromMime(currentAttachment.mimetype)) : textToSend;
       const sentAt = Math.floor(Date.now() / 1000);
       onSent(selectedSessionId, activeChat.id, snippet, sentAt);
+      if (isGreetingQuickSend || (resolvedGreeting && textToSend === resolvedGreeting)) {
+        teamGreeting?.onGreetingSent?.();
+      }
     } catch (err) {
       showErrorToast(t('chats.errors.send'), err instanceof Error ? err.message : undefined);
       updateMessage(selectedSessionId, activeChat.id, tempId, { status: 'failed' });
       // The field was emptied as Send was pressed (text next to audio was left in it).
-      if (textToSend && !attachmentIsAudio) {
+      if (!isGreetingQuickSend && textToSend && !attachmentIsAudio) {
         if (closedAtSend && activeThreadKeyRef.current === threadKey && currentInputRef.current === '') {
           setSlashClosedFor(messageInput);
         }
@@ -775,6 +812,39 @@ function ChatComposer({
             </div>
           )}
           {slashFound.length > SLASH_ROWS && <div className="slash-template-more">{t('chats.slash.more')}</div>}
+        </div>
+      )}
+
+      {canWrite && !attachment && resolvedGreeting && (
+        <div className="composer-greeting-bar">
+          <span className="composer-greeting-label">
+            <Sparkles size={14} aria-hidden="true" />
+            <span>Greeting</span>
+            {teamGreeting?.greetingSentAt && <span className="composer-greeting-sent-tag">Sent</span>}
+          </span>
+          <span className="composer-greeting-preview" title={resolvedGreeting}>
+            {resolvedGreeting}
+          </span>
+          <div className="composer-greeting-actions">
+            <button
+              type="button"
+              className="composer-greeting-btn"
+              onClick={() => {
+                setMessageInput(resolvedGreeting);
+                textInputRef.current?.focus();
+              }}
+            >
+              Insert
+            </button>
+            <button
+              type="button"
+              className="composer-greeting-btn primary"
+              disabled={sending}
+              onClick={() => void handleSend(undefined, resolvedGreeting)}
+            >
+              Send greeting
+            </button>
+          </div>
         </div>
       )}
 

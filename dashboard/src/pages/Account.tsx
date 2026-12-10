@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, KeyRound, Loader2, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, Info, KeyRound, Loader2, Plus, Terminal, Trash2 } from 'lucide-react';
 import { accountApi, type CreatedWhatsMefyKey, type WhatsMefyKey } from '../services/api';
 import { PageHeader } from '../components/PageHeader';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -18,6 +18,7 @@ export function Account() {
   const [keyName, setKeyName] = useState('');
   const [newKey, setNewKey] = useState<CreatedWhatsMefyKey | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedSnippet, setCopiedSnippet] = useState(false);
 
   const me = useQuery({ queryKey: ['account', 'me'], queryFn: accountApi.me });
   const keys = useQuery({ queryKey: ['account', 'keys'], queryFn: accountApi.listKeys });
@@ -59,13 +60,32 @@ export function Account() {
   const activeKeys: WhatsMefyKey[] = (keys.data ?? []).filter(k => !k.revokedAt);
   const revokedKeys: WhatsMefyKey[] = (keys.data ?? []).filter(k => k.revokedAt);
   const apiBase = `${window.location.origin}/api`;
+  const curlExample = `curl -H "X-API-Key: YOUR_API_KEY" "${apiBase}/sessions"`;
+
+  const handleCopySnippet = async () => {
+    const ok = await copyToClipboard(curlExample);
+    setCopiedSnippet(ok);
+    if (ok) toast.success('Example command copied');
+  };
 
   return (
     <div className="account-page">
-      <PageHeader title="API access" subtitle="Your plan, and the keys that let your own apps use WhatsMefy." />
+      <PageHeader
+        title="API access"
+        subtitle="Check your workspace limits and create secret keys to connect tools like Zapier, Make, Shopify, or your own website."
+      />
+
+      <div className="account-explainer" role="note">
+        <Info size={16} aria-hidden="true" />
+        <span>
+          <strong>What is an API key?</strong> Think of it like a private pass for another app (such as Zapier, Make, or
+          your online store) so it can send WhatsApp order updates through your account without needing your login
+          password.
+        </span>
+      </div>
 
       <section className="account-card">
-        <h2>Your plan</h2>
+        <h2>Your workspace plan</h2>
         {me.isLoading ? (
           <Loader2 className="animate-spin" size={20} />
         ) : me.data ? (
@@ -77,8 +97,8 @@ export function Account() {
               </dd>
             </div>
             <div>
-              <dt>WhatsApp sessions</dt>
-              <dd>
+              <dt>Connected WhatsApp lines</dt>
+              <dd className="tabular-nums">
                 {me.data.sessionCount} of {me.data.sessionLimit} used
               </dd>
             </div>
@@ -91,8 +111,8 @@ export function Account() {
       <section className="account-card">
         <h2>API keys</h2>
         <p className="account-muted">
-          Send a key in the <code>X-API-Key</code> header to call the API at <code>{apiBase}</code>, for example{' '}
-          <code>GET {apiBase}/sessions</code>. Keys are shown once, so store them somewhere safe.
+          Paste a key into the <code>X-API-Key</code> header when connecting an outside app to <code>{apiBase}</code>.
+          Each new key is shown only once when created, so save it somewhere safe right away.
         </p>
 
         <form className="account-create" onSubmit={handleCreate}>
@@ -100,13 +120,13 @@ export function Account() {
             type="text"
             value={keyName}
             onChange={e => setKeyName(e.target.value)}
-            placeholder="Key name, e.g. My website"
+            placeholder="Give this key a label (e.g. Shopify Store or Zapier)"
             maxLength={60}
             aria-label="Key name"
           />
           <button type="submit" className="btn-primary" disabled={!keyName.trim() || createKey.isPending}>
             {createKey.isPending ? <Loader2 className="animate-spin" size={16} /> : <Plus size={16} />}
-            Create key
+            <span>Create key</span>
           </button>
         </form>
 
@@ -117,7 +137,7 @@ export function Account() {
               <code>{newKey.key}</code>
               <button type="button" className="btn-secondary" onClick={() => void handleCopy()}>
                 {copied ? <Check size={16} /> : <Copy size={16} />}
-                {copied ? 'Copied' : 'Copy'}
+                <span>{copied ? 'Copied' : 'Copy'}</span>
               </button>
             </div>
             <button type="button" className="account-dismiss" onClick={() => setNewKey(null)}>
@@ -129,14 +149,14 @@ export function Account() {
         {keys.isLoading ? (
           <Loader2 className="animate-spin" size={20} />
         ) : activeKeys.length === 0 ? (
-          <p className="account-muted">No active keys yet.</p>
+          <p className="account-muted">No active keys yet. Create one above if you want to connect an external app.</p>
         ) : (
           <div className="account-table-wrap">
             <table className="account-table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Key</th>
+                  <th>Label</th>
+                  <th>Key Preview</th>
                   <th>Created</th>
                   <th>Last used</th>
                   <th aria-label="Actions" />
@@ -164,7 +184,8 @@ export function Account() {
                           }
                         }}
                       >
-                        <Trash2 size={14} /> Revoke
+                        <Trash2 size={14} aria-hidden="true" />
+                        <span>Revoke</span>
                       </button>
                     </td>
                   </tr>
@@ -179,6 +200,36 @@ export function Account() {
             {revokedKeys.length} revoked key{revokedKeys.length === 1 ? '' : 's'} not shown.
           </p>
         )}
+      </section>
+
+      <section className="account-card">
+        <h2>
+          <Terminal size={17} aria-hidden="true" /> Quick connection reference
+        </h2>
+        <p className="account-muted">
+          If a developer or automation tool asks for your endpoint details, share these three values:
+        </p>
+        <dl className="account-facts account-facts-spaced">
+          <div>
+            <dt>API Base URL</dt>
+            <dd>
+              <code>{apiBase}</code>
+            </dd>
+          </div>
+          <div>
+            <dt>Auth Header</dt>
+            <dd>
+              <code>X-API-Key</code>
+            </dd>
+          </div>
+        </dl>
+        <div className="account-snippet-box">
+          <pre>{curlExample}</pre>
+          <button type="button" className="btn-secondary" onClick={() => void handleCopySnippet()}>
+            {copiedSnippet ? <Check size={15} /> : <Copy size={15} />}
+            <span>{copiedSnippet ? 'Copied' : 'Copy test command'}</span>
+          </button>
+        </div>
       </section>
     </div>
   );

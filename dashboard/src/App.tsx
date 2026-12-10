@@ -41,6 +41,7 @@ const NumberChecker = lazy(() => import('./pages/NumberChecker').then(m => ({ de
 const Infrastructure = lazy(() => import('./pages/Infrastructure').then(m => ({ default: m.Infrastructure })));
 const Plugins = lazy(() => import('./pages/Plugins'));
 const Account = lazy(() => import('./pages/Account'));
+const Team = lazy(() => import('./pages/Team'));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -75,6 +76,9 @@ function AppContent() {
     bumpSessionEpoch,
     deniedPermissions = [],
     setDeniedPermissions,
+    setWorkspace,
+    setOrganizations,
+    setPendingInvites,
   } = useRole();
   const actorRef = useRef({ apiKeyId, role, scoped, deniedPermissions: [...deniedPermissions] });
   useEffect(() => {
@@ -90,12 +94,24 @@ function AppContent() {
     setScoped(false);
     setApiKeyId?.(null);
     setDeniedPermissions?.([]);
+    setWorkspace?.(null);
+    setOrganizations?.([]);
+    setPendingInvites?.([]);
     clearSessionMetadata();
     // Wipe the React Query cache too: it is keyed by resource, not actor, so without a full
     // clear a logout -> login in the same tab with a different key/scope shows the previous
     // actor's sessions/messages/apiKeys/audit rows.
     clearActorState(queryClient);
-  }, [setRole, setEngineType, setScoped, setApiKeyId, setDeniedPermissions]);
+  }, [
+    setRole,
+    setEngineType,
+    setScoped,
+    setApiKeyId,
+    setDeniedPermissions,
+    setWorkspace,
+    setOrganizations,
+    setPendingInvites,
+  ]);
 
   const handleLogin = useCallback(
     (session: LoginSessionResult) => {
@@ -119,11 +135,23 @@ function AppContent() {
       setScoped(nextScoped);
       setApiKeyId?.(effectiveApiKeyId);
       setDeniedPermissions?.(nextDeniedPermissions);
+      if (session.workspace !== undefined) setWorkspace?.(session.workspace ?? null);
+      if (Array.isArray(session.organizations)) setOrganizations?.(session.organizations);
+      if (Array.isArray(session.pendingInvites)) setPendingInvites?.(session.pendingInvites);
       setHydratingSession(false);
       setIsAuthenticated(true);
       broadcastAuthEvent({ type: 'login', apiKeyId: effectiveApiKeyId });
     },
-    [setRole, setEngineType, setScoped, setApiKeyId, setDeniedPermissions],
+    [
+      setRole,
+      setEngineType,
+      setScoped,
+      setApiKeyId,
+      setDeniedPermissions,
+      setWorkspace,
+      setOrganizations,
+      setPendingInvites,
+    ],
   );
 
   const handleLogout = useCallback(() => {
@@ -172,6 +200,9 @@ function AppContent() {
             setRole(decision.role);
             setScoped(decision.scoped);
             setDeniedPermissions?.(nextDeniedPermissions);
+            if (decision.workspace !== undefined) setWorkspace?.(decision.workspace ?? null);
+            if (Array.isArray(decision.organizations)) setOrganizations?.(decision.organizations);
+            if (Array.isArray(decision.pendingInvites)) setPendingInvites?.(decision.pendingInvites);
             if (decision.engineType) setEngineType(decision.engineType);
             if (decision.apiKeyId) setApiKeyId?.(decision.apiKeyId);
             else if (!getActiveApiKeyId()) setApiKeyId?.('session');
@@ -189,7 +220,18 @@ function AppContent() {
           setHydratingSession(false);
         });
     },
-    [setRole, setEngineType, setScoped, setApiKeyId, setDeniedPermissions, bumpSessionEpoch, clearLocalSession],
+    [
+      setRole,
+      setEngineType,
+      setScoped,
+      setApiKeyId,
+      setDeniedPermissions,
+      setWorkspace,
+      setOrganizations,
+      setPendingInvites,
+      bumpSessionEpoch,
+      clearLocalSession,
+    ],
   );
 
   // Hydrate and refresh the active browser session once at mount (covers both page reload and a
@@ -291,6 +333,7 @@ function AppContent() {
                   <Route path="plugins" element={<Plugins />} />
                 )}
                 {canAccessPage('/account') && <Route path="account" element={<Account />} />}
+                {canAccessPage('/team') && <Route path="team" element={<Team />} />}
                 <Route path="*" element={refusedPageFallback} />
               </Route>
             </Routes>
@@ -302,10 +345,14 @@ function AppContent() {
 }
 
 function App() {
+  const handleWorkspaceSwitch = useCallback(() => {
+    clearActorState(queryClient);
+  }, []);
+
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <RoleProvider>
+        <RoleProvider onAfterWorkspaceSwitch={handleWorkspaceSwitch}>
           <AppContent />
         </RoleProvider>
       </QueryClientProvider>

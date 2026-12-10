@@ -1,8 +1,8 @@
 import { useEffect, useRef, useCallback, useState, useContext } from 'react';
 import { io, Socket } from 'socket.io-client';
-import { API_ORIGIN } from '../services/api';
+import { API_ORIGIN, type ChatAssignment, type ChatNote } from '../services/api';
 import { resolveSocketUrl, warnIfInsecureHttpUrl } from '../utils/urlSecurity';
-import { getActiveApiKeyId } from '../utils/authLifecycle';
+import { getActiveApiKeyId, getActiveOrgId, getFallbackSessionToken } from '../utils/authLifecycle';
 import { RoleContext } from './useRole';
 
 interface SessionStatusEvent {
@@ -98,6 +98,20 @@ interface ServerErrorEvent {
   message: string;
 }
 
+interface OrgChatAssignmentEvent {
+  sessionId: string;
+  assignment: ChatAssignment;
+}
+
+interface OrgChatNoteEvent {
+  action: 'created' | 'deleted';
+  orgId: string;
+  sessionId: string;
+  chatId: string;
+  note?: ChatNote;
+  noteId?: string;
+}
+
 interface WebSocketEvents {
   onSessionStatus?: (event: SessionStatusEvent) => void;
   onQRCode?: (event: QRCodeEvent) => void;
@@ -110,6 +124,8 @@ interface WebSocketEvents {
   onSessionRestriction?: (event: SessionRestrictionEvent) => void;
   onSubscribed?: (event: SubscribedEvent) => void;
   onServerError?: (event: ServerErrorEvent) => void;
+  onOrgChatAssignment?: (event: OrgChatAssignmentEvent) => void;
+  onOrgChatNote?: (event: OrgChatNoteEvent) => void;
 }
 
 // Shape of the server -> client event envelope produced by the NestJS gateway.
@@ -168,6 +184,7 @@ export function useWebSocket(events: WebSocketEvents = {}) {
   const contextApiKeyId = roleContext?.apiKeyId ?? null;
   const eventsDenied = roleContext?.deniedPermissions?.includes('events:read') ?? false;
   const sessionEpoch = roleContext?.sessionEpoch ?? 0;
+  const activeOrgId = roleContext?.workspace?.orgId ?? getActiveOrgId();
   const lastSessionEpochRef = useRef(sessionEpoch);
   const socketRef = useRef<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
@@ -349,12 +366,18 @@ export function useWebSocket(events: WebSocketEvents = {}) {
 
     setSocketEpoch(epoch => epoch + 1);
     clearSubscribeRetry();
+    const fallbackToken = getFallbackSessionToken();
+    const authPayload: Record<string, string> = {
+      ...(fallbackToken ? { sessionToken: fallbackToken } : {}),
+      ...(activeOrgId ? { orgId: activeOrgId } : {}),
+    };
     socketRef.current = io(`${SOCKET_URL}/events`, {
       autoConnect: true,
       reconnection: true,
       reconnectionAttempts: 5,
       reconnectionDelay: 1000,
       withCredentials: true,
+      ...(Object.keys(authPayload).length > 0 ? { auth: authPayload } : {}),
     });
 
     socketRef.current.on('connect', () => {
@@ -387,7 +410,7 @@ export function useWebSocket(events: WebSocketEvents = {}) {
       console.warn('[WebSocket] Reconnection failed after max attempts');
       setConnectionFailed(true);
     });
-  }, [hasContextApiKeyId, contextApiKeyId, eventsDenied, clearSubscribeRetry, noteSubscribeAnswer]);
+  }, [hasContextApiKeyId, contextApiKeyId, activeOrgId, eventsDenied, clearSubscribeRetry, noteSubscribeAnswer]);
 
   // Manual retry after the socket permanently gave up: tear down the dead socket and reconnect.
   const reconnect = useCallback(() => {
@@ -519,6 +542,24 @@ export function useWebSocket(events: WebSocketEvents = {}) {
             chatId: data.chatId,
             body: data.body,
             timestamp: Number(data.timestamp),
+          });
+          break;
+        case 'org.chat_assignment':
+          if (data && data.assignment) {
+            events.onOrgChatAssignment?.({
+              sessionId: String(data.sessionId ?? sessionId ?? ''),
+              assignment: data.assignment as ChatAssignment,
+            });
+          }
+          break;
+        case 'org.chat_note':
+          events.onOrgChatNote?.({
+            action: data.action === 'deleted' ? 'deleted' : 'created',
+            orgId: String(data.orgId ?? ''),
+            sessionId: String(data.sessionId ?? sessionId ?? ''),
+            chatId: String(data.chatId ?? ''),
+            note: data.note as ChatNote | undefined,
+            noteId: typeof data.noteId === 'string' ? data.noteId : undefined,
           });
           break;
         default:

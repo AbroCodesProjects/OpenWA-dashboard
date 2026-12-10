@@ -16,15 +16,164 @@
   overflow-y: auto;
 }
 
+/* The shell and footer center together with auto margins so short windows scroll cleanly from the top. */
+.login-container .login-shell {
+  width: 100%;
+  max-width: 1060px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 440px);
+  gap: 2.5rem;
+  align-items: center;
+  margin-top: auto;
+}
+
+.login-container .login-showcase {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1rem 0.5rem;
+  text-align: start;
+}
+
+.login-container .showcase-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-wrap: wrap;
+}
+
+.login-container .showcase-brand-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-container .showcase-logo {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.login-container .showcase-brand-name {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+}
+
+.login-container .showcase-brand-tag {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary-text);
+}
+
+.login-container .showcase-headline {
+  margin: 0;
+  font-size: clamp(1.75rem, 2.7vw, 2.25rem);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  text-wrap: balance;
+}
+
+.login-container .showcase-lead {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  max-width: 52ch;
+}
+
+.login-container .showcase-steps {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.login-container .showcase-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  padding: 1rem 1.125rem;
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.login-container .showcase-step-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.login-container .showcase-step-copy {
+  min-width: 0;
+}
+
+.login-container .showcase-step-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.login-container .showcase-step-num {
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.login-container .showcase-step-copy p {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.login-container .showcase-trust {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-top: 0.25rem;
+}
+
+.login-container .showcase-trust svg {
+  color: var(--primary-text);
+  flex-shrink: 0;
+}
+
 /* The card and the footer centre as one group with auto margins, not justify-content: when the window is
    shorter than the group the margins give way and the container scrolls from its top edge. */
 .login-container .login-card {
   background: var(--bg-white);
-  border-radius: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
   box-shadow: var(--shadow-lg);
-  padding: 3rem;
+  padding: 2.25rem;
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   text-align: center;
   margin-top: auto;
 }
@@ -34,20 +183,30 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  margin-bottom: 1.5rem;
+  gap: 0.4rem;
+  margin-bottom: 1.25rem;
 }
 
 .login-container .logo-icon {
-  width: 127px;
-  height: 127px;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
   object-fit: contain;
 }
 
-.login-container .version-info {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  font-weight: 500;
+.login-container .auth-title {
+  margin: 0.5rem 0 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  text-wrap: balance;
+}
+
+.login-container .auth-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
 }
 
 .login-container .login-language {
@@ -55,8 +214,8 @@
   align-items: center;
   gap: 0.6rem;
   width: 100%;
-  margin-bottom: 1.5rem;
-  padding: 0.65rem 0.8rem;
+  margin-bottom: 1.25rem;
+  padding: 0.55rem 0.8rem;
   border: 1px solid var(--control-border);
   border-radius: var(--radius);
   color: var(--text-secondary);
@@ -84,20 +243,52 @@
   outline: none;
 }
 
+.login-container .auth-tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin-bottom: 1.25rem;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.login-container .auth-tab {
+  flex: 1;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: calc(var(--radius) - 3px);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.login-container .auth-tab.active {
+  color: var(--text-primary);
+  background: var(--bg-white);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.08));
+}
+
 .login-container .login-form {
   text-align: start;
 }
 
 .login-container .input-group {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.15rem;
 }
 
 .login-container .input-group label {
   display: block;
-  font-size: 0.875rem;
-  font-weight: 500;
+  font-size: 0.85rem;
+  font-weight: 600;
   color: var(--text-primary);
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.4rem;
 }
 
 .login-container .input-wrapper {
@@ -106,9 +297,9 @@
 
 .login-container .input-wrapper input {
   width: 100%;
-  padding: 0.75rem 1rem;
+  padding: 0.7rem 1rem;
   padding-inline-end: 3rem;
-  font-size: 1rem;
+  font-size: 0.95rem;
   border: 1px solid var(--control-border);
   border-radius: var(--radius);
   background: var(--bg-white);
@@ -155,23 +346,31 @@
   color: var(--text-secondary);
 }
 
+.login-container .field-hint {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
 .login-container .error-message {
   display: block;
   color: var(--error-text);
-  font-size: 0.875rem;
-  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  margin-top: 0.45rem;
 }
 
 .login-container .connect-btn {
   width: 100%;
-  padding: 0.875rem 1.5rem;
-  font-size: 1rem;
-  font-weight: 600;
+  padding: 0.85rem 1.5rem;
+  font-size: 0.975rem;
+  font-weight: 700;
   color: #0f172a;
   background: var(--primary);
   border: none;
   border-radius: var(--radius);
   cursor: pointer;
+  white-space: nowrap;
   transition: background 0.2s;
 }
 
@@ -185,20 +384,28 @@
 }
 
 .login-container .login-help {
-  margin-top: 1.5rem;
-  font-size: 0.875rem;
+  margin-top: 1.25rem;
+  margin-bottom: 0;
+  font-size: 0.85rem;
   color: var(--text-secondary);
 }
 
 /* Underlined at rest: the green is no cue by itself against the slate sentence it sits in (1.4:1). */
-.login-container .login-help a {
+.login-container .login-help a,
+.login-container .auth-link {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
   color: var(--primary-text);
+  background: none;
+  border: none;
   text-decoration: underline;
   text-underline-offset: 2px;
-  font-weight: 500;
+  cursor: pointer;
 }
 
-.login-container .login-help a:hover {
+.login-container .login-help a:hover,
+.login-container .auth-link:hover {
   text-decoration-thickness: 2px;
 }
 
@@ -208,45 +415,42 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
   font-size: 0.75rem;
   color: var(--text-muted);
   text-align: center;
 }
 
-.login-container .login-footer .github-link {
-  color: var(--text-muted);
-  transition: color 0.2s;
+@media (max-width: 960px) {
+  .login-container .login-shell {
+    grid-template-columns: 1fr;
+    max-width: 480px;
+    gap: 1.75rem;
+  }
+
+  .login-container .login-card {
+    margin-inline: auto;
+  }
+
+  .login-container .login-showcase {
+    order: 2;
+    padding: 0;
+  }
 }
 
-.login-container .login-footer .github-link:hover {
-  color: var(--primary-text);
-}
-
-.login-container .login-footer a {
-  color: var(--text-muted);
-  font-size: 0.75rem;
-  text-decoration: none;
-}
-
-.login-container .login-footer a:hover {
-  color: var(--text-secondary);
-}
-
-/* Mobile Responsive */
 @media (max-width: 480px) {
   .login-container {
     padding: 1rem;
   }
 
   .login-container .login-card {
-    padding: 2rem 1.5rem;
-    border-radius: 10px;
+    padding: 1.5rem 1.25rem;
+    border-radius: 12px;
   }
 
   .login-container .logo-icon {
-    width: 80px;
-    height: 80px;
+    width: 48px;
+    height: 48px;
   }
 
   .login-container .input-wrapper input {
@@ -265,6 +469,18 @@
   }
 }
 
+.login-container .invite-banner {
+  padding: 0.7rem 0.9rem;
+  margin-bottom: 1rem;
+  border-radius: 9px;
+  border: 1px solid rgba(37, 211, 102, 0.45);
+  background: var(--primary-soft);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  text-align: start;
+}
+
 /* Forced colours drop the ring's shadow and fills: the language box draws an outline on focus and Connect a frame. */
 @media (forced-colors: active) {
   .login-container .login-language:focus-within {
@@ -274,77 +490,8 @@
   .login-container .connect-btn {
     border: 1px solid ButtonText;
   }
-}
 
-/* --- WhatsMefy sign-in / sign-up ------------------------------------------------------------------ */
-.login-container .logo-icon {
-  width: 72px;
-  height: 72px;
-  border-radius: 18px;
-}
-
-.login-container .auth-title {
-  margin: 0.75rem 0 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.login-container .auth-subtitle {
-  margin: 0.25rem 0 0;
-  font-size: 0.9rem;
-  color: var(--text-secondary);
-}
-
-.login-container .auth-tabs {
-  display: flex;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  margin-bottom: 1.5rem;
-  background: var(--bg-light);
-  border-radius: var(--radius);
-}
-
-.login-container .auth-tab {
-  flex: 1;
-  padding: 0.55rem 0.75rem;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-radius: calc(var(--radius) - 2px);
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    color 0.15s;
-}
-
-.login-container .auth-tab.active {
-  color: var(--text-primary);
-  background: var(--bg-white);
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.08));
-}
-
-.login-container .auth-link {
-  padding: 0;
-  font: inherit;
-  font-weight: 500;
-  color: var(--primary-text);
-  background: none;
-  border: none;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.login-container .auth-link:hover {
-  text-decoration-thickness: 2px;
-}
-
-@media (max-width: 480px) {
-  .login-container .logo-icon {
-    width: 56px;
-    height: 56px;
+  .login-container .auth-tab.active {
+    border: 3px solid CanvasText;
   }
 }

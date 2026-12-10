@@ -24,6 +24,9 @@ import {
   Copy,
   PanelRight,
   Search,
+  StickyNote,
+  Trash2,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { useProfilePicture } from '../hooks/useProfilePicture';
@@ -35,9 +38,13 @@ import {
   sessionApi,
   messageApi,
   contactApi,
+  orgApi,
   asMessageType,
   type Session,
   type Chat,
+  type ChatAssignment,
+  type ChatNote,
+  type ChatTicketStatus,
   type ChatKind,
   type Channel,
   type SearchHit,
@@ -91,7 +98,7 @@ import { isComposingKey } from '../utils/composition';
 import MessageBody from '../components/chats/MessageBody';
 import MediaLightbox, { type LightboxItem } from '../components/chats/MediaLightbox';
 import ChatAvatar from '../components/chats/ChatAvatar';
-import ChatSidebar from '../components/chats/ChatSidebar';
+import ChatSidebar, { type TeamQueueFilter } from '../components/chats/ChatSidebar';
 import NewChatPanel from '../components/chats/NewChatPanel';
 import GroupInfoDialog from '../components/chats/GroupInfoDialog';
 import { MuteChatDialog, SaveContactDialog, type MuteDuration } from '../components/chats/ChatDialogs';
@@ -214,7 +221,7 @@ export function Chats() {
   const { t } = useTranslation();
   useDocumentTitle(t('nav.chats'));
   const { error: showErrorToast, warning: showWarningToast, success: showSuccessToast } = useToastActions();
-  const { canWrite, engineType } = useRole();
+  const { canWrite, engineType, workspace } = useRole();
   // What the key's blocklist leaves of the page's own reads and writes. Marking a chat read is a chats:manage write, so a
   // key blocked from it is sent no read and keeps the counts the gateway holds, as a read-only key does.
   const deniedPermissions = useDeniedPermissions();
@@ -266,6 +273,10 @@ export function Chats() {
   const [chatsFailure, setChatsFailure] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [chatFilter, setChatFilter] = useState<ChatListFilter>('all');
+  const [teamFilter, setTeamFilter] = useState<TeamQueueFilter>('all');
+  const [noteDraft, setNoteDraft] = useState<string>('');
+  const [savingAssignment, setSavingAssignment] = useState<boolean>(false);
+  const [savingNote, setSavingNote] = useState<boolean>(false);
 
   // The new-chat panel replaces the sidebar lists while open; the contact panel (below, with the open chat) sits
   // beside the room, and the room's overflow menu drops from its header.
@@ -432,6 +443,142 @@ export function Chats() {
   );
   const { appendMessage } = useChatMessagesActions();
   const queryClient = useQueryClient();
+
+  const workspaceOrgId = workspace?.orgId;
+  const workspaceMemberId = workspace?.memberId;
+  const selectedChatId = activeChat?.id;
+
+  // Organization Team Inbox data: active workspace members, chat assignments, and per-chat internal notes.
+  const orgMembersQuery = useQuery({
+    queryKey: ['org-members', workspaceOrgId],
+    queryFn: () => orgApi.listMembers(),
+    enabled: Boolean(workspaceOrgId),
+    staleTime: 30_000,
+  });
+  const assignmentsQuery = useQuery({
+    queryKey: ['org-assignments', workspaceOrgId, selectedSessionId],
+    queryFn: () => orgApi.getAssignments(selectedSessionId),
+    enabled: Boolean(workspaceOrgId && selectedSessionId),
+    staleTime: 15_000,
+  });
+  const notesQuery = useQuery({
+    queryKey: ['org-notes', workspaceOrgId, selectedSessionId, selectedChatId],
+    queryFn: () => orgApi.getNotes(selectedSessionId, selectedChatId!),
+    enabled: Boolean(workspaceOrgId && selectedSessionId && selectedChatId),
+    staleTime: 15_000,
+  });
+
+  const activeOrgMembers = useMemo(
+    () => (orgMembersQuery.data?.members ?? []).filter(m => m.status === 'active'),
+    [orgMembersQuery.data?.members],
+  );
+  const currentActorUserId = useMemo(
+    () =>
+      (orgMembersQuery.data?.members ?? []).find(
+        m => m.isCurrentActor || (workspaceMemberId && m.id === workspaceMemberId),
+      )?.userId ?? null,
+    [orgMembersQuery.data?.members, workspaceMemberId],
+  );
+  const assignmentsByChatId = useMemo(() => {
+    const map: Record<string, ChatAssignment> = {};
+    for (const item of assignmentsQuery.data?.assignments ?? []) {
+      map[item.chatId] = item;
+    }
+    return map;
+  }, [assignmentsQuery.data?.assignments]);
+
+  const activeAssignment = activeChat ? assignmentsByChatId[activeChat.id] : undefined;
+  const teamNotes = notesQuery.data?.notes ?? [];
+  const canAssignOthers = ['owner', 'admin', 'supervisor'].includes(workspace?.orgRole ?? '');
+  const canEditAssignment = ['owner', 'admin', 'supervisor', 'agent'].includes(workspace?.orgRole ?? '');
+  const canManageNotes = Boolean(workspace && workspace.orgRole !== 'viewer');
+
+  useEffect(() => {
+    setNoteDraft('');
+  }, [openRoomKey]);
+
+  const upsertAssignmentInCache = useCallback(
+    (sessionId: string, assignment: ChatAssignment) => {
+      if (!workspaceOrgId || !sessionId) return;
+      queryClient.setQueryData<{ sessionId: string; assignments: ChatAssignment[] }>(
+        ['org-assignments', workspaceOrgId, sessionId],
+        prev => {
+          const list = prev?.assignments ?? [];
+          const next = list.filter(a => a.chatId !== assignment.chatId);
+          next.push(assignment);
+          return { sessionId, assignments: next };
+        },
+      );
+    },
+    [queryClient, workspaceOrgId],
+  );
+
+  const handleUpdateAssignment = useCallback(
+    async (patch: { assignedMemberId?: string | null; status?: ChatTicketStatus; markGreetingSent?: boolean }) => {
+      if (!selectedSessionId || !selectedChatId || !canEditAssignment) return;
+      setSavingAssignment(true);
+      try {
+        const res = await orgApi.updateAssignment({
+          sessionId: selectedSessionId,
+          chatId: selectedChatId,
+          ...patch,
+        });
+        upsertAssignmentInCache(selectedSessionId, res.assignment);
+      } catch (err) {
+        showErrorToast('Failed to update conversation assignment', err instanceof Error ? err.message : undefined);
+      } finally {
+        setSavingAssignment(false);
+      }
+    },
+    [selectedSessionId, selectedChatId, canEditAssignment, upsertAssignmentInCache, showErrorToast],
+  );
+
+  const handleAddNote = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!selectedSessionId || !selectedChatId || !workspaceOrgId || !canManageNotes) return;
+      const body = noteDraft.trim();
+      if (!body) return;
+      setSavingNote(true);
+      try {
+        const res = await orgApi.addNote({
+          sessionId: selectedSessionId,
+          chatId: selectedChatId,
+          body,
+        });
+        setNoteDraft('');
+        queryClient.setQueryData<{ notes: ChatNote[] }>(
+          ['org-notes', workspaceOrgId, selectedSessionId, selectedChatId],
+          prev => {
+            const list = prev?.notes ?? [];
+            if (list.some(n => n.id === res.note.id)) return prev;
+            return { notes: [res.note, ...list] };
+          },
+        );
+      } catch (err) {
+        showErrorToast('Failed to save internal note', err instanceof Error ? err.message : undefined);
+      } finally {
+        setSavingNote(false);
+      }
+    },
+    [selectedSessionId, selectedChatId, workspaceOrgId, canManageNotes, noteDraft, queryClient, showErrorToast],
+  );
+
+  const handleDeleteNote = useCallback(
+    async (noteId: string) => {
+      if (!selectedSessionId || !selectedChatId || !workspaceOrgId) return;
+      try {
+        await orgApi.deleteNote(noteId);
+        queryClient.setQueryData<{ notes: ChatNote[] }>(
+          ['org-notes', workspaceOrgId, selectedSessionId, selectedChatId],
+          prev => ({ notes: (prev?.notes ?? []).filter(n => n.id !== noteId) }),
+        );
+      } catch (err) {
+        showErrorToast('Failed to delete note', err instanceof Error ? err.message : undefined);
+      }
+    },
+    [selectedSessionId, selectedChatId, workspaceOrgId, queryClient, showErrorToast],
+  );
 
   // The media viewer holds the message it shows by the key the thread merges by (waMessageId ?? id, kept when a refetch
   // swaps a live row for its stored one), never by list position: the image list is rebuilt from the live thread. An
@@ -1277,6 +1424,40 @@ export function Chats() {
     if (frame.code === 'FORBIDDEN_SESSION') setSessionFeedError(frame.code);
   }, []);
 
+  const handleOrgChatAssignment = useCallback(
+    (event: { sessionId: string; assignment: ChatAssignment }) => {
+      if (event.assignment.orgId && workspaceOrgId && event.assignment.orgId !== workspaceOrgId) return;
+      upsertAssignmentInCache(event.sessionId, event.assignment);
+    },
+    [workspaceOrgId, upsertAssignmentInCache],
+  );
+
+  const handleOrgChatNote = useCallback(
+    (event: {
+      action: 'created' | 'deleted';
+      orgId: string;
+      sessionId: string;
+      chatId: string;
+      note?: ChatNote;
+      noteId?: string;
+    }) => {
+      if (!workspaceOrgId || (event.orgId && event.orgId !== workspaceOrgId)) return;
+      const key = ['org-notes', workspaceOrgId, event.sessionId, event.chatId];
+      queryClient.setQueryData<{ notes: ChatNote[] }>(key, prev => {
+        if (!prev) return prev;
+        if (event.action === 'deleted' && event.noteId) {
+          return { notes: prev.notes.filter(n => n.id !== event.noteId) };
+        }
+        if (event.action === 'created' && event.note) {
+          if (prev.notes.some(n => n.id === event.note!.id)) return prev;
+          return { notes: [event.note, ...prev.notes] };
+        }
+        return prev;
+      });
+    },
+    [queryClient, workspaceOrgId],
+  );
+
   // The events object must be referentially stable: useWebSocket re-registers its socket handler
   // on every identity change, so an inline literal would tear down and re-attach per render.
   const wsEvents = useMemo(
@@ -1289,6 +1470,8 @@ export function Chats() {
       onMessageRevoked: handleIncomingMessageRevoked,
       onMessageEdited: handleIncomingMessageEdited,
       onStatusReceived: handleStatusReceived,
+      onOrgChatAssignment: handleOrgChatAssignment,
+      onOrgChatNote: handleOrgChatNote,
     }),
     [
       handleSessionStatus,
@@ -1299,9 +1482,11 @@ export function Chats() {
       handleIncomingMessageRevoked,
       handleIncomingMessageEdited,
       handleStatusReceived,
+      handleOrgChatAssignment,
+      handleOrgChatNote,
     ],
   );
-  const { isConnected, connectionFailed, reconnect, subscribe, unsubscribe, rejoins } = useWebSocket(wsEvents);
+  const { isConnected, connectionFailed, subscribe, unsubscribe, rejoins } = useWebSocket(wsEvents);
 
   // A session-scoped key may not join '*': fall back to one subscription per listed session.
   useEffect(() => {
@@ -1928,16 +2113,53 @@ export function Chats() {
     chatFilter === 'unknown' && contactsQuery.data === undefined && contactsQuery.errorUpdateCount > 0;
 
   const searching = searchQuery.trim() !== '';
-  const searchedChats = filterChats(chats, searchQuery);
   const archivedCount = filterChats(chats, '').filter(c => c.archived).length;
-  const shownChats = applyChatListFilter(
-    searching ? searchedChats : searchedChats.filter(c => c.archived === showArchived),
-    chatFilter,
-    savedContactKeys,
-  );
-  const filteredChats = showArchived
-    ? shownChats
-    : [...shownChats.filter(c => c.pinned), ...shownChats.filter(c => !c.pinned)];
+  const filteredChats = useMemo(() => {
+    const searchedChats = filterChats(chats, searchQuery);
+    const shownChats = applyChatListFilter(
+      searching ? searchedChats : searchedChats.filter(c => c.archived === showArchived),
+      chatFilter,
+      savedContactKeys,
+    );
+    return showArchived
+      ? shownChats
+      : [...shownChats.filter(c => c.pinned), ...shownChats.filter(c => !c.pinned)];
+  }, [chats, searchQuery, searching, showArchived, chatFilter, savedContactKeys]);
+
+  const teamQueueCounts = useMemo(() => {
+    if (!workspace) return undefined;
+    let mine = 0;
+    let unassigned = 0;
+    let resolved = 0;
+    for (const c of filteredChats) {
+      const a = assignmentsByChatId[c.id];
+      const isMine =
+        Boolean(a?.assignedMemberId && workspace.memberId && a.assignedMemberId === workspace.memberId) ||
+        Boolean(a?.assignedUserId && currentActorUserId && a.assignedUserId === currentActorUserId);
+      if (isMine) mine += 1;
+      if (a?.status === 'resolved') resolved += 1;
+      else if (!a?.assignedMemberId) unassigned += 1;
+    }
+    return { all: filteredChats.length, mine, unassigned, resolved };
+  }, [workspace, currentActorUserId, filteredChats, assignmentsByChatId]);
+
+  const sidebarChats = useMemo(() => {
+    if (!workspace || teamFilter === 'all') return filteredChats;
+    return filteredChats.filter(c => {
+      const a = assignmentsByChatId[c.id];
+      if (teamFilter === 'mine') {
+        return (
+          (workspace.memberId && a?.assignedMemberId === workspace.memberId) ||
+          (currentActorUserId && a?.assignedUserId === currentActorUserId)
+        );
+      }
+      if (teamFilter === 'resolved') {
+        return a?.status === 'resolved';
+      }
+      // unassigned
+      return !a?.assignedMemberId && a?.status !== 'resolved';
+    });
+  }, [workspace, currentActorUserId, filteredChats, teamFilter, assignmentsByChatId]);
 
   // A chat opened to write in it takes focus in its message field, so typing can start at once: a click on its row
   // with a mouse or a pen, or a pick in the New chat panel, which closes and would leave focus on the page. Bumped
@@ -2166,7 +2388,6 @@ export function Chats() {
           if (chat && selectedSessionId && chat.id.endsWith("@lid") && !addressbookIdOf(chat)) {
             void queryClient
               .fetchQuery(resolvedPhoneQuery(selectedSessionId, chat.id))
-              .then(() => setResolvedMenuTick(n => n + 1))
               .catch(() => {});
           }
         }
@@ -2425,16 +2646,16 @@ export function Chats() {
       <h1 className="visually-hidden">{t('nav.chats')}</h1>
       {/* Real-time connection permanently dropped — let the user re-establish it instead of
           silently showing stale chats. A key that blocks events:read gets no connection at all, and
-          its Refresh reads again what the page holds. */}
-      {false && connectionFailed && (
-        <div className="chats-reconnect-banner" role="alert">
-          <AlertCircle size={16} />
-          <span>{t('common.disconnected')}</span>
-          <button className="btn-secondary" onClick={reconnect}>
-            {t('common.refresh')}
-          </button>
-        </div>
-      )}
+          its Refresh reads again what the page holds.
+          {connectionFailed && (
+            <div className="chats-reconnect-banner" role="alert">
+              <AlertCircle size={16} />
+              <span>{t('common.disconnected')}</span>
+              <button className="btn-secondary" onClick={reconnect}>
+                {t('common.refresh')}
+              </button>
+            </div>
+          )} */}
 
       {chatsFailure !== null && !loadingChats && (
         <div className="chats-reconnect-banner" role="alert">
@@ -2514,9 +2735,17 @@ export function Chats() {
               filterError: contactsFailed
                 ? { retrying: contactsQuery.isFetching, onRetry: () => void contactsQuery.refetch() }
                 : undefined,
-              chats: filteredChats,
+              chats: sidebarChats,
               filter: chatFilter,
               onFilterChange: setChatFilter,
+              teamQueue: workspace
+                ? {
+                    filter: teamFilter,
+                    onFilterChange: setTeamFilter,
+                    counts: teamQueueCounts,
+                  }
+                : undefined,
+              assignments: workspace ? assignmentsByChatId : undefined,
               rowActions,
               archive: { count: archivedCount, showing: showArchived, onToggle: () => setShowArchived(v => !v) },
               activeChatId: activeChat?.id,
@@ -2592,6 +2821,93 @@ export function Chats() {
                       </button>
 
                       <div className="room-header-actions">
+                        {workspace && (
+                          <div className="room-team-controls">
+                            {canAssignOthers ? (
+                              <select
+                                className="room-team-select"
+                                aria-label="Assign agent"
+                                value={activeAssignment?.assignedMemberId ?? ''}
+                                disabled={savingAssignment}
+                                onChange={e =>
+                                  void handleUpdateAssignment({
+                                    assignedMemberId: e.target.value || null,
+                                  })
+                                }
+                              >
+                                <option value="">Unassigned</option>
+                                {activeOrgMembers.map(member => (
+                                  <option key={member.id} value={member.id}>
+                                    {member.displayName || member.email}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : canEditAssignment ? (
+                              activeAssignment?.assignedMemberId === workspace.memberId ? (
+                                <button
+                                  type="button"
+                                  className="room-claim-btn claimed"
+                                  disabled={savingAssignment}
+                                  onClick={() => void handleUpdateAssignment({ assignedMemberId: null })}
+                                  title="Assigned to you — click to release back to unassigned queue"
+                                >
+                                  <UserCheck size={14} aria-hidden="true" />
+                                  <span>Mine</span>
+                                </button>
+                              ) : !activeAssignment?.assignedMemberId ? (
+                                <button
+                                  type="button"
+                                  className="room-claim-btn"
+                                  disabled={savingAssignment}
+                                  onClick={() =>
+                                    void handleUpdateAssignment({ assignedMemberId: workspace.memberId })
+                                  }
+                                  title="Claim this conversation for yourself"
+                                >
+                                  <UserCheck size={14} aria-hidden="true" />
+                                  <span>Claim</span>
+                                </button>
+                              ) : (
+                                <span
+                                  className="room-assignee-tag"
+                                  title={`Handled by ${activeAssignment.assignedName ?? 'teammate'}`}
+                                >
+                                  {activeAssignment.assignedName ?? 'Assigned'}
+                                </span>
+                              )
+                            ) : activeAssignment?.assignedName ? (
+                              <span className="room-assignee-tag">{activeAssignment.assignedName}</span>
+                            ) : null}
+
+                            <select
+                              className={`room-status-select status-${activeAssignment?.status ?? 'open'}`}
+                              aria-label="Conversation status"
+                              value={activeAssignment?.status ?? 'open'}
+                              disabled={!canEditAssignment || savingAssignment}
+                              onChange={e =>
+                                void handleUpdateAssignment({
+                                  status: e.target.value as ChatTicketStatus,
+                                })
+                              }
+                            >
+                              <option value="open">Open</option>
+                              <option value="pending">Pending</option>
+                              <option value="resolved">Resolved</option>
+                            </select>
+
+                            <button
+                              type="button"
+                              className={`icon-btn room-notes-btn ${showContactInfo ? 'active' : ''}`}
+                              onClick={() => setContactInfoFor(showContactInfo ? '' : openRoomKey)}
+                              title="Team desk & internal notes"
+                              aria-label="Team desk & internal notes"
+                            >
+                              <StickyNote size={19} />
+                              {teamNotes.length > 0 && <span className="room-notes-count">{teamNotes.length}</span>}
+                            </button>
+                          </div>
+                        )}
+
                         {/* GET /search needs the operator role and search:read, so a key without them is not
                             offered it, as with the sidebar's message search. */}
                         {canSearch && (
@@ -2713,6 +3029,29 @@ export function Chats() {
                   setAttachment={setAttachment}
                   previewUrl={previewUrl}
                   setPreviewUrl={setPreviewUrl}
+                  teamGreeting={
+                    workspace?.greetingTemplate
+                      ? {
+                          template: workspace.greetingTemplate,
+                          agentName:
+                            workspace.displayName ||
+                            orgMembersQuery.data?.members.find(m => m.id === workspace.memberId)?.email ||
+                            'Agent',
+                          orgName: workspace.orgName,
+                          agentRole: workspace.orgRole,
+                          greetingSentAt: activeAssignment?.greetingSentAt ?? null,
+                          onGreetingSent: () => {
+                            if (!selectedSessionId || !activeChat) return;
+                            void handleUpdateAssignment({
+                              markGreetingSent: true,
+                              ...(!activeAssignment?.assignedMemberId && workspace.memberId
+                                ? { assignedMemberId: workspace.memberId }
+                                : {}),
+                            });
+                          },
+                        }
+                      : undefined
+                  }
                 />
               </div>
             ) : activeChannel ? (
@@ -2885,6 +3224,149 @@ export function Chats() {
                     </button>
                   </dd>
                 </dl>
+
+                {workspace && (
+                  <section className="team-desk-section" aria-label="Team desk and internal notes">
+                    <div className="team-desk-header">
+                      <h4>Team Desk &amp; Notes</h4>
+                      <span className="team-desk-org-label">{workspace.orgName}</span>
+                    </div>
+
+                    <div className="team-desk-controls">
+                      <label className="team-desk-field">
+                        <span>Assigned agent</span>
+                        {canAssignOthers ? (
+                          <select
+                            aria-label="Panel assigned agent"
+                            value={activeAssignment?.assignedMemberId ?? ''}
+                            disabled={savingAssignment}
+                            onChange={e =>
+                              void handleUpdateAssignment({ assignedMemberId: e.target.value || null })
+                            }
+                          >
+                            <option value="">Unassigned</option>
+                            {activeOrgMembers.map(member => (
+                              <option key={member.id} value={member.id}>
+                                {member.displayName || member.email} ({member.role})
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="team-desk-assignee-row">
+                            <span>{activeAssignment?.assignedName || 'Unassigned'}</span>
+                            {canEditAssignment && (
+                              <button
+                                type="button"
+                                className="btn-secondary small"
+                                disabled={savingAssignment}
+                                onClick={() =>
+                                  void handleUpdateAssignment({
+                                    assignedMemberId:
+                                      activeAssignment?.assignedMemberId === workspace.memberId
+                                        ? null
+                                        : workspace.memberId,
+                                  })
+                                }
+                              >
+                                {activeAssignment?.assignedMemberId === workspace.memberId
+                                  ? 'Release'
+                                  : 'Claim chat'}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </label>
+
+                      <label className="team-desk-field">
+                        <span>Conversation status</span>
+                        <select
+                          aria-label="Panel conversation status"
+                          value={activeAssignment?.status ?? 'open'}
+                          disabled={!canEditAssignment || savingAssignment}
+                          onChange={e =>
+                            void handleUpdateAssignment({ status: e.target.value as ChatTicketStatus })
+                          }
+                        >
+                          <option value="open">Open</option>
+                          <option value="pending">Pending</option>
+                          <option value="resolved">Resolved</option>
+                        </select>
+                      </label>
+
+                      {activeAssignment?.greetingSentAt && (
+                        <p className="team-desk-greeting-meta">
+                          Agent greeting sent {new Date(activeAssignment.greetingSentAt).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="team-notes-block">
+                      <div className="team-notes-heading">
+                        <span>Internal Team Notes</span>
+                        <span className="team-notes-privacy">Private · not sent to WhatsApp</span>
+                      </div>
+
+                      {canManageNotes && (
+                        <form className="team-desk-note-form" onSubmit={e => void handleAddNote(e)}>
+                          <textarea
+                            rows={2}
+                            aria-label="Internal team note"
+                            placeholder="Write a handoff note for your team..."
+                            value={noteDraft}
+                            onChange={e => setNoteDraft(e.target.value)}
+                            maxLength={2000}
+                          />
+                          <button
+                            type="submit"
+                            className="btn-primary small"
+                            disabled={savingNote || !noteDraft.trim()}
+                          >
+                            {savingNote ? 'Saving...' : 'Save note'}
+                          </button>
+                        </form>
+                      )}
+
+                      {notesQuery.isLoading ? (
+                        <p className="team-notes-empty">Loading notes...</p>
+                      ) : teamNotes.length === 0 ? (
+                        <p className="team-notes-empty">
+                          No internal notes on this chat yet. Notes stay visible only to members of{' '}
+                          {workspace.orgName}.
+                        </p>
+                      ) : (
+                        <ul className="team-notes-list">
+                          {teamNotes.map(note => {
+                            const canDelete =
+                              canAssignOthers ||
+                              Boolean(note.authorUserId && currentActorUserId && note.authorUserId === currentActorUserId);
+                            return (
+                              <li key={note.id} className="team-note-item">
+                                <div className="team-note-meta">
+                                  <span className="team-note-author">{note.authorName}</span>
+                                  <span className="team-note-time">
+                                    {new Date(note.createdAt).toLocaleString()}
+                                  </span>
+                                  {canDelete && (
+                                    <button
+                                      type="button"
+                                      className="team-note-delete"
+                                      onClick={() => void handleDeleteNote(note.id)}
+                                      aria-label="Delete internal note"
+                                      title="Delete internal note"
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  )}
+                                </div>
+                                <p className="team-note-body">{note.body}</p>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  </section>
+                )}
               </div>
             </aside>
           )}

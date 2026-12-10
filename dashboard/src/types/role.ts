@@ -1,5 +1,53 @@
 // Role types for RBAC
 export type UserRole = 'admin' | 'operator' | 'viewer';
+export type OrgRole = 'owner' | 'admin' | 'supervisor' | 'agent' | 'viewer';
+
+export interface WorkspaceInfo {
+  orgId: string;
+  orgName: string;
+  orgRole: OrgRole;
+  isPersonal: boolean;
+  memberId: string;
+  displayName: string;
+  greetingTemplate: string;
+  ownerUserId: string;
+}
+
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  ownerUserId: string;
+  ownerName: string;
+  ownerEmail: string;
+  isPersonal: boolean;
+  role: OrgRole;
+  memberId: string;
+  displayName: string;
+  greetingTemplate: string;
+  joinedAt: string | null;
+}
+
+export interface PendingInviteSummary {
+  memberId: string;
+  orgId: string;
+  orgName: string;
+  ownerName: string;
+  ownerEmail: string;
+  role: OrgRole;
+  greetingTemplate: string;
+  invitedAt: string;
+}
+
+export interface WorkspaceSessionSync {
+  role?: string;
+  scoped?: boolean;
+  engineType?: string;
+  apiKeyId?: string;
+  deniedPermissions?: string[];
+  workspace?: WorkspaceInfo | null;
+  organizations?: OrganizationSummary[];
+  pendingInvites?: PendingInviteSummary[];
+}
 
 export interface RoleContextType {
   role: UserRole | null;
@@ -24,4 +72,12 @@ export interface RoleContextType {
   /** Monotonic generation bumped on session rotation/re-login so live sockets reconnect even for the same apiKeyId. */
   sessionEpoch?: number;
   bumpSessionEpoch?: () => void;
+  /** Current signed-in user's active organization workspace and memberships. */
+  workspace?: WorkspaceInfo | null;
+  setWorkspace?: (workspace: WorkspaceInfo | null) => void;
+  organizations?: OrganizationSummary[];
+  setOrganizations?: (organizations: OrganizationSummary[]) => void;
+  pendingInvites?: PendingInviteSummary[];
+  setPendingInvites?: (invites: PendingInviteSummary[]) => void;
+  applySessionPayload?: (payload: WorkspaceSessionSync, options?: { bumpSocket?: boolean; clearCache?: boolean }) => void;
 }

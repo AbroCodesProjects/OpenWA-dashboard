@@ -8,8 +8,11 @@ import {
   DASHBOARD_CSRF_HEADER,
   DASHBOARD_CSRF_HEADER_VALUE,
   getActiveApiKeyId,
+  getActiveOrgId,
+  getFallbackSessionToken,
   isKeyUnusable,
 } from '../utils/authLifecycle';
+import type { OrgRole, WorkspaceInfo, WorkspaceSessionSync } from '../types/role';
 import { fetchAllPages } from '../utils/fetchAllPages';
 
 // Resolve the API base URL. By default this is the same-origin relative path '/api',
@@ -917,6 +920,15 @@ async function handleErrorResponse<T>(response: Response, sentActorId: string | 
   throw err;
 }
 
+function fallbackAuthHeader(): Record<string, string> {
+  const token = getFallbackSessionToken();
+  const orgId = getActiveOrgId();
+  return {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(orgId ? { 'X-Workspace-Org-Id': orgId } : {}),
+  };
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
   const sentActorId = getActiveApiKeyId();
@@ -926,6 +938,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const headers: HeadersInit = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     [DASHBOARD_CSRF_HEADER]: DASHBOARD_CSRF_HEADER_VALUE,
+    ...fallbackAuthHeader(),
     ...options.headers,
   };
 
@@ -947,7 +960,7 @@ async function requestText(endpoint: string): Promise<string> {
   const sentActorId = getActiveApiKeyId();
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     credentials: 'include',
-    headers: { [DASHBOARD_CSRF_HEADER]: DASHBOARD_CSRF_HEADER_VALUE },
+    headers: { [DASHBOARD_CSRF_HEADER]: DASHBOARD_CSRF_HEADER_VALUE, ...fallbackAuthHeader() },
   });
 
   if (!response.ok) {
@@ -964,6 +977,7 @@ async function requestBlob(endpoint: string, signal?: AbortSignal): Promise<Blob
 
   const headers: HeadersInit = {
     [DASHBOARD_CSRF_HEADER]: DASHBOARD_CSRF_HEADER_VALUE,
+    ...fallbackAuthHeader(),
   };
 
   const response = await fetch(url, { credentials: 'include', headers, signal });
@@ -998,6 +1012,7 @@ export const authApi = {
       credentials: 'include',
       headers: {
         [DASHBOARD_CSRF_HEADER]: DASHBOARD_CSRF_HEADER_VALUE,
+        ...fallbackAuthHeader(),
       },
     }),
   /** WhatsMefy: sign in with email + password. The gateway sets the HttpOnly session cookie. */
@@ -1027,6 +1042,7 @@ export const authApi = {
       keepalive: true,
       headers: {
         [DASHBOARD_CSRF_HEADER]: DASHBOARD_CSRF_HEADER_VALUE,
+        ...fallbackAuthHeader(),
       },
     });
     pendingLogout = req.then(
@@ -1900,3 +1916,307 @@ export const statsApi = {
   getOverview: () => request<OverviewStats>('/stats/overview'),
   getMessages: (period: StatsPeriod) => request<MessageStats>(`/stats/messages?period=${enc(period)}`),
 };
+
+// =============================================================================
+// Growth & Automation APIs (Auto-Reply, Auto-Saver, Contact Lists)
+// =============================================================================
+
+export interface AutoReplyRule {
+  id: string;
+  name: string;
+  session_ids?: string[];
+  match_type: 'contains' | 'exact' | 'starts_with' | 'regex' | 'fallback';
+  keywords: string;
+  reply_type: 'text' | 'image' | 'video' | 'document';
+  reply_body: string;
+  media_url: string | null;
+  target_scope: 'private' | 'group' | 'all';
+  cooldown_min: number;
+  priority: number;
+  is_active: boolean;
+  hit_count: number;
+  created_at: string;
+}
+
+export interface AutoReplyLog {
+  id: string;
+  rule_name: string;
+  session_id?: string;
+  chat_id: string;
+  sender_name: string;
+  incoming_text: string;
+  reply_sent: string;
+  created_at: string;
+}
+
+export const autoReplyApi = {
+  list: () => request<{ rules: AutoReplyRule[]; logs: AutoReplyLog[] }>('/autoreplies'),
+  create: (body: {
+    name: string;
+    sessionIds: string[];
+    matchType: AutoReplyRule['match_type'];
+    keywords: string;
+    replyType: AutoReplyRule['reply_type'];
+    replyBody: string;
+    mediaUrl: string | null;
+    targetScope: AutoReplyRule['target_scope'];
+    cooldownMin: number;
+    priority: number;
+  }) =>
+    request<AutoReplyRule>('/autoreplies', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  toggle: (id: string) => request<AutoReplyRule>(`/autoreplies/${enc(id)}/toggle`, { method: 'PATCH' }),
+  remove: (id: string) => request<void>(`/autoreplies/${enc(id)}`, { method: 'DELETE' }),
+};
+
+export interface FollowUpRule {
+  id: string;
+  keywords: string;
+  match_type: 'contains' | 'exact' | 'starts_with';
+  reply_body: string;
+  tag_custom1: string;
+}
+
+export interface AutoSaverConfig {
+  is_active: boolean;
+  session_ids?: string[];
+  target_list_id: string | null;
+  name_template: string;
+  prefix: string;
+  suffix: string;
+  default_name: string;
+  counter_next: number;
+  counter_pad: number;
+  trigger_mode: 'all' | 'keyword';
+  start_keywords: string;
+  start_message: string;
+  send_vcard: boolean;
+  vcard_name: string;
+  vcard_phone: string;
+  follow_up_rules: FollowUpRule[];
+  saved_count: number;
+}
+
+export interface SavedLead {
+  id: string;
+  phone: string;
+  wa_name: string;
+  saved_name: string;
+  counter_num: number;
+  wa_synced: boolean;
+  sync_error: string;
+  tag: string;
+  created_at: string;
+}
+
+export const autoSaverApi = {
+  get: () =>
+    request<{
+      config: AutoSaverConfig;
+      leads: SavedLead[];
+      lists: Array<{ id: string; name: string }>;
+    }>('/autosaver'),
+  update: (cfg: AutoSaverConfig) =>
+    request<{ config: AutoSaverConfig }>('/autosaver', {
+      method: 'PUT',
+      body: JSON.stringify(cfg),
+    }),
+  testSave: (body: { phone: string; name?: string; sessionId?: string }) =>
+    request<{ savedName: string }>('/autosaver/test-save', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+};
+
+export interface ContactList {
+  id: string;
+  name: string;
+  description: string;
+  contact_count: number;
+  created_at: string;
+}
+
+export interface ContactItem {
+  id: string;
+  phone: string;
+  name: string;
+  custom1: string;
+  custom2: string;
+  created_at: string;
+}
+
+export const contactListsApi = {
+  list: () => request<{ lists: ContactList[] }>('/contacts/lists'),
+  getContacts: (listId: string) => request<{ contacts: ContactItem[] }>(`/contacts/lists/${enc(listId)}`),
+  createList: (body: { name: string; description: string }) =>
+    request<ContactList>('/contacts/lists', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteList: (listId: string) => request<void>(`/contacts/lists/${enc(listId)}`, { method: 'DELETE' }),
+  importContacts: (listId: string, rawText: string) =>
+    request<{ saved: number; skipped: number }>(`/contacts/lists/${enc(listId)}/import`, {
+      method: 'POST',
+      body: JSON.stringify({ rawText }),
+    }),
+  syncChats: (listId: string, sessionId?: string) =>
+    request<{ saved: number; skipped: number }>(`/contacts/lists/${enc(listId)}/sync-chats`, {
+      method: 'POST',
+      body: JSON.stringify({ sessionId }),
+    }),
+  deleteContact: (contactId: string) => request<void>(`/contacts/items/${enc(contactId)}`, { method: 'DELETE' }),
+  exportCsv: (listId: string) => requestBlob(`/contacts/lists/${enc(listId)}/export.csv`),
+};
+
+// =============================================================================
+// Organizations, Team Agents, Invitations, Chat Assignments & Notes
+// =============================================================================
+
+export interface OrgMember {
+  id: string;
+  orgId: string;
+  userId: string | null;
+  email: string;
+  displayName: string;
+  accountName: string;
+  role: OrgRole;
+  greetingTemplate: string;
+  status: 'pending' | 'active' | 'suspended' | 'declined';
+  invitedAt: string;
+  joinedAt: string | null;
+  isOwner: boolean;
+  isCurrentActor: boolean;
+}
+
+export interface PublicInvitePreview {
+  valid: boolean;
+  orgId: string;
+  orgName: string;
+  ownerName: string;
+  invitedEmail: string;
+  displayName: string;
+  role: OrgRole;
+  greetingTemplate: string;
+}
+
+export type ChatTicketStatus = 'open' | 'pending' | 'resolved';
+
+export interface ChatAssignment {
+  orgId: string;
+  sessionId: string;
+  chatId: string;
+  assignedMemberId: string | null;
+  assignedUserId: string | null;
+  assignedName: string | null;
+  assignedEmail: string | null;
+  assignedRole: OrgRole | null;
+  status: ChatTicketStatus;
+  greetingSentAt: string | null;
+  updatedAt: string;
+}
+
+export interface ChatNote {
+  id: string;
+  orgId: string;
+  sessionId: string;
+  chatId: string;
+  authorUserId: string | null;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+
+export const orgApi = {
+  getOverview: () =>
+    request<{
+      current: WorkspaceInfo;
+      organizations: NonNullable<WorkspaceSessionSync['organizations']>;
+      pendingInvites: NonNullable<WorkspaceSessionSync['pendingInvites']>;
+    }>('/orgs'),
+  switchOrg: (orgId: string) =>
+    request<{ switched: boolean; session: WorkspaceSessionSync }>('/orgs/switch', {
+      method: 'POST',
+      body: JSON.stringify({ orgId }),
+    }),
+  renameOrg: (name: string) =>
+    request<{ id: string; name: string }>('/orgs/current', {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }),
+  listMembers: () => request<{ orgId: string; orgName: string; members: OrgMember[] }>('/orgs/current/members'),
+  inviteMember: (body: {
+    email: string;
+    role: Exclude<OrgRole, 'owner'>;
+    displayName?: string;
+    greetingTemplate?: string;
+  }) =>
+    request<{ member: OrgMember; inviteUrl: string; emailSent: boolean }>('/orgs/current/members', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateMember: (
+    memberId: string,
+    body: {
+      role?: Exclude<OrgRole, 'owner'>;
+      displayName?: string;
+      greetingTemplate?: string;
+      status?: 'active' | 'suspended' | 'pending';
+      resend?: boolean;
+    },
+  ) =>
+    request<{ member: OrgMember; inviteUrl?: string; emailSent?: boolean }>(`/orgs/current/members/${enc(memberId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  removeMember: (memberId: string) =>
+    request<void>(`/orgs/current/members/${enc(memberId)}`, { method: 'DELETE' }),
+  acceptInvite: (memberId: string, switchToOrg = true) =>
+    request<{ accepted: boolean; orgId: string; session: WorkspaceSessionSync }>(
+      `/orgs/invitations/${enc(memberId)}/accept`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ switchToOrg }),
+      },
+    ),
+  declineInvite: (memberId: string) =>
+    request<{ declined: boolean; session: WorkspaceSessionSync }>(`/orgs/invitations/${enc(memberId)}/decline`, {
+      method: 'POST',
+    }),
+  acceptInviteToken: (token: string, switchToOrg = true) =>
+    request<{ accepted: boolean; orgId: string; session: WorkspaceSessionSync }>('/orgs/invitations/accept-token', {
+      method: 'POST',
+      body: JSON.stringify({ token, switchToOrg }),
+    }),
+  getPublicInvite: async (token: string): Promise<PublicInvitePreview | null> => {
+    const res = await fetch(`${API_BASE_URL}/auth/invite?token=${enc(token)}`);
+    if (!res.ok) return null;
+    return res.json();
+  },
+  getAssignments: (sessionId: string) =>
+    request<{ sessionId: string; assignments: ChatAssignment[] }>(
+      `/orgs/chats/assignments?sessionId=${enc(sessionId)}`,
+    ),
+  updateAssignment: (body: {
+    sessionId: string;
+    chatId: string;
+    assignedMemberId?: string | null;
+    status?: ChatTicketStatus;
+    markGreetingSent?: boolean;
+  }) =>
+    request<{ assignment: ChatAssignment }>('/orgs/chats/assignment', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  getNotes: (sessionId: string, chatId: string) =>
+    request<{ notes: ChatNote[] }>(`/orgs/chats/notes?sessionId=${enc(sessionId)}&chatId=${enc(chatId)}`),
+  addNote: (body: { sessionId: string; chatId: string; body: string }) =>
+    request<{ note: ChatNote }>('/orgs/chats/notes', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteNote: (noteId: string) => request<void>(`/orgs/chats/notes/${enc(noteId)}`, { method: 'DELETE' }),
+};
+
+

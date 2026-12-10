@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { UseQueryResult } from '@tanstack/react-query';
-import type { Channel, Chat, ContactStatusGroup, Session } from '../../services/api';
+import type { Channel, Chat, ChatAssignment, ContactStatusGroup, Session } from '../../services/api';
 import { useDeniedPermissions, useRole } from '../../hooks/useRole';
 import { CHAT_LIST_FILTERS, type ChatListFilter } from '../../utils/chatFilters';
 import { chatTitle, savedChatName } from '../../utils/formatPhone';
@@ -28,6 +28,7 @@ import ChatRowMenu from './ChatRowMenu';
 import type { ChatRowActions } from './chatActionItems';
 
 export type ChatsTab = 'chats' | 'channels' | 'status';
+export type TeamQueueFilter = 'all' | 'mine' | 'unassigned' | 'resolved';
 
 interface ChatSidebarProps {
   /** The ready sessions the page can open. */
@@ -55,6 +56,12 @@ interface ChatSidebarProps {
     chats: Chat[];
     filter: ChatListFilter;
     onFilterChange: (filter: ChatListFilter) => void;
+    teamQueue?: {
+      filter: TeamQueueFilter;
+      onFilterChange: (filter: TeamQueueFilter) => void;
+      counts?: Partial<Record<TeamQueueFilter, number>>;
+    };
+    assignments?: Record<string, ChatAssignment>;
     activeChatId?: string;
     pictures?: Record<string, string | null>;
     /** Parked composer text by chat id (current session). Shown on rows that are not open. */
@@ -92,6 +99,7 @@ interface ChatListRowProps {
   today: string;
   /** Unsent composer text parked for this chat. The row of the open chat does not show it. */
   draft?: string;
+  assignment?: ChatAssignment;
   onSelectChat: (chat: Chat, byPointer?: boolean) => void;
   rowActions?: ChatRowActions;
   menuOpen: boolean;
@@ -110,6 +118,7 @@ const ChatListRow = memo(
     pictureUrl,
     formatChatTime,
     draft,
+    assignment,
     onSelectChat,
     rowActions,
     menuOpen,
@@ -201,6 +210,20 @@ const ChatListRow = memo(
               </span>
             ) : null}
           </div>
+          {assignment && (assignment.assignedName || assignment.status !== 'open') && (
+            <div className="chat-item-agent-meta">
+              {assignment.assignedName && (
+                <span className="chat-agent-owner" title={`Assigned to ${assignment.assignedName}`}>
+                  {assignment.assignedName}
+                </span>
+              )}
+              {assignment.status !== 'open' && (
+                <span className={`chat-ticket-status status-${assignment.status}`}>
+                  {assignment.status === 'resolved' ? 'Resolved' : 'Pending'}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -219,6 +242,7 @@ const ChatListRow = memo(
     a.formatChatTime === b.formatChatTime &&
     a.today === b.today &&
     a.draft === b.draft &&
+    a.assignment === b.assignment &&
     a.onSelectChat === b.onSelectChat &&
     a.menuOpen === b.menuOpen &&
     a.onMenuOpenChange === b.onMenuOpenChange &&
@@ -388,6 +412,34 @@ function ChatSidebar({
         </div>
       )}
 
+      {activeTab === 'chats' && chatsTab.teamQueue && (
+        <div className="chat-team-filters" role="group" aria-label="Agent queue filters">
+          {(
+            [
+              { id: 'all', label: 'All inbox' },
+              { id: 'mine', label: 'Mine' },
+              { id: 'unassigned', label: 'Unassigned' },
+              { id: 'resolved', label: 'Resolved' },
+            ] as const
+          ).map(q => {
+            const count = chatsTab.teamQueue?.counts?.[q.id];
+            const isActive = chatsTab.teamQueue?.filter === q.id;
+            return (
+              <button
+                key={q.id}
+                type="button"
+                aria-pressed={isActive}
+                className={`chat-team-pill ${isActive ? 'active' : ''}`}
+                onClick={() => chatsTab.teamQueue?.onFilterChange(q.id)}
+              >
+                <span>{q.label}</span>
+                {typeof count === 'number' && <span className="chat-team-pill-count">{count}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Chat list */}
       {activeTab === 'chats' && (
         <div className="chats-list">
@@ -429,7 +481,7 @@ function ChatSidebar({
               <span>
                 {chatsTab.archive?.showing
                   ? t('chats.rowActions.archiveEmpty')
-                  : chatsTab.filter === 'all'
+                  : chatsTab.filter === 'all' && (!chatsTab.teamQueue || chatsTab.teamQueue.filter === 'all')
                     ? t('chats.empty')
                     : t('chats.noFilterResults')}
               </span>
@@ -444,6 +496,7 @@ function ChatSidebar({
                 formatChatTime={formatChatTime}
                 today={today}
                 draft={chatsTab.drafts?.[chat.id]}
+                assignment={chatsTab.assignments?.[chat.id]}
                 onSelectChat={chatsTab.onSelectChat}
                 rowActions={chatsTab.rowActions}
                 menuOpen={menuChatId === chat.id}

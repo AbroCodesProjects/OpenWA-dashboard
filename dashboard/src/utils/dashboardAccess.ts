@@ -22,6 +22,7 @@ export const DASHBOARD_PAGE_CAPABILITIES = {
   '/plugins': ['plugins:read'],
   '/logs': ['audit:read'],
   '/account': ['sessions:read'],
+  '/team': ['sessions:read'],
 } as const;
 
 export type DashboardPagePath = keyof typeof DASHBOARD_PAGE_CAPABILITIES;

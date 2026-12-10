@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  UserPlus,
   Save,
   Sparkles,
   CheckCircle2,
@@ -10,64 +9,14 @@ import {
   Smartphone,
   Send,
   Contact,
+  Info,
 } from 'lucide-react';
+import { PageHeader } from '../components/PageHeader';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useToastActions } from '../hooks/useToast';
 import { useSessionsQuery } from '../hooks/queries';
-
-interface FollowUpRule {
-  id: string;
-  keywords: string;
-  match_type: 'contains' | 'exact' | 'starts_with';
-  reply_body: string;
-  tag_custom1: string;
-}
-
-interface AutoSaverConfig {
-  is_active: boolean;
-  session_ids?: string[];
-  target_list_id: string | null;
-  name_template: string;
-  prefix: string;
-  suffix: string;
-  default_name: string;
-  counter_next: number;
-  counter_pad: number;
-  trigger_mode: 'all' | 'keyword';
-  start_keywords: string;
-  start_message: string;
-  send_vcard: boolean;
-  vcard_name: string;
-  vcard_phone: string;
-  follow_up_rules: FollowUpRule[];
-  saved_count: number;
-}
-
-interface SavedLead {
-  id: string;
-  phone: string;
-  wa_name: string;
-  saved_name: string;
-  counter_num: number;
-  wa_synced: boolean;
-  sync_error: string;
-  tag: string;
-  created_at: string;
-}
-
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'XMLHttpRequest',
-      ...(init?.headers || {}),
-    },
-    ...init,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.message || `Request failed (${res.status})`);
-  return data as T;
-}
+import { autoSaverApi, type AutoSaverConfig, type SavedLead } from '../services/api';
+import './AutoSaver.css';
 
 const FORMAT_PRESETS = [
   { label: 'Prefix + Count + Name (AB1 Temitope)', tpl: '{{prefix}}{{counter}} {{name}}' },
@@ -75,6 +24,13 @@ const FORMAT_PRESETS = [
   { label: 'Prefix - Name - Count (AB - Temitope - 1)', tpl: '{{prefix}} - {{name}} - {{counter}}' },
   { label: 'Prefix + Count Only (AB1)', tpl: '{{prefix}}{{counter}}' },
   { label: 'Name + Suffix (Temitope VIP)', tpl: '{{name}} {{suffix}}' },
+];
+
+const TEMPLATE_TOKENS = [
+  { label: '+ Prefix', token: '{{prefix}}' },
+  { label: '+ Number', token: '{{counter}}' },
+  { label: '+ Name', token: '{{name}}' },
+  { label: '+ Label', token: '{{suffix}}' },
 ];
 
 function computePreview(cfg: AutoSaverConfig, sampleWaName: string, offset = 0): string {
@@ -98,6 +54,7 @@ function computePreview(cfg: AutoSaverConfig, sampleWaName: string, offset = 0):
 }
 
 export function AutoSaver() {
+  useDocumentTitle('Contact Auto-Saver');
   const { success: toastSuccess, error: toastError } = useToastActions();
   const { data: sessions = [] } = useSessionsQuery(30_000);
   const [testSessionId, setTestSessionId] = useState<string>('');
@@ -115,11 +72,7 @@ export function AutoSaver() {
 
   const loadData = useCallback(async () => {
     try {
-      const data = await apiFetch<{
-        config: AutoSaverConfig;
-        leads: SavedLead[];
-        lists: Array<{ id: string; name: string }>;
-      }>('/autosaver');
+      const data = await autoSaverApi.get();
       setCfg({
         ...data.config,
         session_ids: Array.isArray(data.config.session_ids) ? data.config.session_ids : [],
@@ -143,18 +96,19 @@ export function AutoSaver() {
     setSaving(true);
     try {
       const payload = overrideActive !== undefined ? { ...cfg, is_active: overrideActive } : cfg;
-      const res = await apiFetch<{ config: AutoSaverConfig }>('/autosaver', {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
+      const res = await autoSaverApi.update(payload);
       setCfg({
         ...res.config,
         session_ids: Array.isArray(res.config.session_ids) ? res.config.session_ids : [],
         follow_up_rules: Array.isArray(res.config.follow_up_rules) ? res.config.follow_up_rules : [],
       });
-      toastSuccess(overrideActive !== undefined
-        ? (overrideActive ? 'Contact Auto-Saver activated!' : 'Contact Auto-Saver paused')
-        : 'Auto-Saver settings saved');
+      toastSuccess(
+        overrideActive !== undefined
+          ? overrideActive
+            ? 'Contact Auto-Saver activated!'
+            : 'Contact Auto-Saver paused'
+          : 'Auto-Saver settings saved',
+      );
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
@@ -166,9 +120,10 @@ export function AutoSaver() {
     if (!testPhone.trim()) return toastError('Enter a phone number to test');
     setTestingSave(true);
     try {
-      const res = await apiFetch<{ savedName: string }>('/autosaver/test-save', {
-        method: 'POST',
-        body: JSON.stringify({ phone: testPhone, name: testName, sessionId: testSessionId || undefined }),
+      const res = await autoSaverApi.testSave({
+        phone: testPhone,
+        name: testName,
+        sessionId: testSessionId || undefined,
       });
       toastSuccess(`Saved to WhatsApp phonebook as "${res.savedName}"`);
       setTestPhone('');
@@ -199,7 +154,11 @@ export function AutoSaver() {
   };
 
   if (loading || !cfg) {
-    return <div style={{ padding: 40, textAlign: 'center', opacity: 0.7 }}>Loading Contact Auto-Saver...</div>;
+    return (
+      <div className="autosaver-page">
+        <div className="autosaver-loading">Loading Contact Auto-Saver...</div>
+      </div>
+    );
   }
 
   const preview1 = computePreview(cfg, sampleName, 0);
@@ -207,135 +166,93 @@ export function AutoSaver() {
   const previewNoName = computePreview(cfg, '', 2);
 
   return (
-    <div className="page-container" style={{ maxWidth: 1220, margin: '0 auto', padding: '24px 20px' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-            <UserPlus size={24} /> WhatsApp Contact Auto-Saver
-          </h1>
-          <p style={{ margin: '4px 0 0', opacity: 0.75, fontSize: 14 }}>
-            Automatically save new incoming leads straight to your WhatsApp phonebook with numbered prefixes, start messages & trigger funnels
-          </p>
-        </div>
+    <div className="autosaver-page">
+      <PageHeader
+        title="WhatsApp Contact Auto-Saver"
+        subtitle="Save every new lead into your WhatsApp phonebook automatically with numbered names, greetings, and your business card."
+        actions={
+          <div className="autosaver-header-actions">
+            <button
+              type="button"
+              className={cfg.is_active ? 'btn-primary' : 'btn-secondary'}
+              onClick={() => void handleSaveConfig(!cfg.is_active)}
+            >
+              {cfg.is_active ? 'Auto-Saver: ON' : 'Auto-Saver: OFF'}
+            </button>
+            <button type="button" className="btn-primary" disabled={saving} onClick={() => void handleSaveConfig()}>
+              <Save size={16} aria-hidden="true" />
+              <span>{saving ? 'Saving...' : 'Save Settings'}</span>
+            </button>
+          </div>
+        }
+      />
 
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <button
-            type="button"
-            className={cfg.is_active ? 'btn-primary' : 'btn-secondary'}
-            onClick={() => void handleSaveConfig(!cfg.is_active)}
-          >
-            {cfg.is_active ? '● Auto-Saver ON' : '○ Auto-Saver OFF'}
-          </button>
-          <button type="button" className="btn-primary" disabled={saving} onClick={() => void handleSaveConfig()}>
-            <Save size={16} /> {saving ? 'Saving...' : 'Save Settings'}
-          </button>
-        </div>
+      <div className="autosaver-explainer" role="note">
+        <Info size={16} aria-hidden="true" />
+        <span>
+          <strong>How it works:</strong> When a new person messages your WhatsApp, WhatsMefy saves their number using your
+          chosen format (like <code>AB1 Sarah</code>) and can send back your welcome message + business card so they save
+          your number too.
+        </span>
       </div>
 
       {/* Main 2-Column Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 20, marginBottom: 24 }}>
-        {/* Left: Naming Rules + Live Phonebook Preview */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {/* Live WhatsApp Phonebook Preview Card */}
-          <div
-            style={{
-              background: 'linear-gradient(135deg, rgba(34,197,94,0.12), rgba(16,185,129,0.04))',
-              border: '1px solid rgba(34,197,94,0.35)',
-              borderRadius: 14,
-              padding: 18,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Smartphone size={15} /> Live WhatsApp Phonebook Preview
+      <div className="autosaver-grid">
+        {/* Left: Live Phonebook Preview & Naming Rules */}
+        <div className="autosaver-col">
+          <section className="autosaver-preview-card" aria-label="Live phonebook preview">
+            <div className="autosaver-preview-head">
+              <span className="autosaver-preview-title">
+                <Smartphone size={15} aria-hidden="true" />
+                <span>Live WhatsApp Phonebook Preview</span>
               </span>
-              <span style={{ fontSize: 12, opacity: 0.8 }}>{cfg.saved_count} saved so far</span>
+              <span className="autosaver-preview-count">{cfg.saved_count} saved so far</span>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="autosaver-preview-list">
               {[
-                { label: 'Next Lead (With WA Name)', name: preview1, sub: '+234 810 015 1048' },
-                { label: '2nd Lead (With WA Name)', name: preview2, sub: '+234 802 334 9910' },
+                { label: 'Next Lead (Has WA Name)', name: preview1, sub: '+234 810 015 1048' },
+                { label: '2nd Lead (Has WA Name)', name: preview2, sub: '+234 802 334 9910' },
                 { label: 'Lead Without Public Name', name: previewNoName, sub: '+234 705 269 0477' },
               ].map((item, i) => (
-                <div
-                  key={i}
-                  style={{
-                    background: 'var(--bg-primary)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: 10,
-                    padding: '10px 12px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 12,
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 38,
-                      height: 38,
-                      borderRadius: '50%',
-                      background: 'rgba(34,197,94,0.18)',
-                      color: '#22c55e',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 700,
-                      fontSize: 14,
-                      flexShrink: 0,
-                    }}
-                  >
+                <div key={i} className="autosaver-preview-item">
+                  <div className="autosaver-preview-avatar" aria-hidden="true">
                     {item.name.slice(0, 2).toUpperCase()}
                   </div>
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {item.name}
+                  <div className="autosaver-preview-copy">
+                    <div className="autosaver-preview-name">{item.name}</div>
+                    <div className="autosaver-preview-sub">
+                      {item.sub} · {item.label}
                     </div>
-                    <div style={{ fontSize: 12, opacity: 0.65 }}>{item.sub} • {item.label}</div>
                   </div>
                 </div>
               ))}
             </div>
 
-            <div style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 12, opacity: 0.75 }}>Test Sample Name:</span>
+            <div className="autosaver-preview-test">
+              <label htmlFor="as-sample-name">Preview with name:</label>
               <input
+                id="as-sample-name"
                 type="text"
                 value={sampleName}
                 onChange={e => setSampleName(e.target.value)}
                 placeholder="Temitope"
-                style={{ flex: 1, padding: '5px 10px', borderRadius: 7, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit', fontSize: 13 }}
               />
             </div>
-          </div>
+          </section>
 
-          {/* Naming Format Builder */}
-          <div
-            style={{
-              background: 'var(--bg-secondary)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 12,
-              padding: 18,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
-            <h3 style={{ margin: 0, fontSize: 16 }}>1. Active WhatsApp Session(s) & Naming Format</h3>
+          <section className="autosaver-card">
+            <h3>1. Choose WhatsApp Lines &amp; Naming Style</h3>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 12, opacity: 0.8, marginBottom: 4 }}>
-                Capture New Leads From Session(s)
-              </label>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div className="autosaver-field">
+              <span className="autosaver-label">Save new leads from which WhatsApp line(s)?</span>
+              <div className="autosaver-chip-row">
                 <button
                   type="button"
-                  className={(cfg.session_ids || []).length === 0 ? 'btn-primary' : 'btn-secondary'}
-                  style={{ padding: '5px 10px', fontSize: 12 }}
+                  className={(cfg.session_ids || []).length === 0 ? 'btn-primary btn-xs' : 'btn-secondary btn-xs'}
                   onClick={() => setCfg({ ...cfg, session_ids: [] })}
                 >
-                  All Sessions
+                  All Lines
                 </button>
                 {sessions.map(s => {
                   const current = cfg.session_ids || [];
@@ -345,8 +262,7 @@ export function AutoSaver() {
                     <button
                       key={s.id}
                       type="button"
-                      className={active ? 'btn-primary' : 'btn-secondary'}
-                      style={{ padding: '5px 10px', fontSize: 12 }}
+                      className={active ? 'btn-primary btn-xs' : 'btn-secondary btn-xs'}
                       onClick={() =>
                         setCfg({
                           ...cfg,
@@ -354,274 +270,246 @@ export function AutoSaver() {
                         })
                       }
                     >
-                      <Smartphone size={12} /> {shortId}{s.phone ? ` (+${s.phone})` : ''}
+                      <Smartphone size={12} aria-hidden="true" /> {shortId}
+                      {s.phone ? ` (+${s.phone})` : ''}
                     </button>
                   );
                 })}
               </div>
-              <div style={{ fontSize: 11, opacity: 0.7, marginTop: 4 }}>
+              <p className="autosaver-hint">
                 {(cfg.session_ids || []).length === 0
-                  ? 'Auto-saving incoming contacts on all connected sessions.'
-                  : `Auto-saving restricted to ${(cfg.session_ids || []).length} selected session(s).`}
-              </div>
+                  ? 'Saving incoming contacts across all connected lines.'
+                  : `Saving restricted to ${(cfg.session_ids || []).length} selected line(s).`}
+              </p>
             </div>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 12, opacity: 0.8, marginBottom: 4 }}>Quick Format Presets</label>
+            <div className="autosaver-field">
+              <label htmlFor="as-format-preset">Quick Format Style</label>
               <select
+                id="as-format-preset"
                 value={FORMAT_PRESETS.some(p => p.tpl === cfg.name_template) ? cfg.name_template : ''}
                 onChange={e => e.target.value && setCfg({ ...cfg, name_template: e.target.value })}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit', fontSize: 13 }}
               >
                 <option value="">Custom Format Template...</option>
                 {FORMAT_PRESETS.map(p => (
-                  <option key={p.tpl} value={p.tpl}>{p.label}</option>
+                  <option key={p.tpl} value={p.tpl}>
+                    {p.label}
+                  </option>
                 ))}
               </select>
             </div>
 
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <label style={{ fontSize: 12, opacity: 0.8 }}>Custom Template</label>
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  {['{{prefix}}', '{{counter}}', '{{name}}', '{{suffix}}'].map(tag => (
+            <div className="autosaver-field">
+              <div className="autosaver-label-row">
+                <label htmlFor="as-custom-template">Contact Name Formula</label>
+                <div className="autosaver-chip-row">
+                  {TEMPLATE_TOKENS.map(item => (
                     <button
-                      key={tag}
+                      key={item.token}
                       type="button"
-                      className="btn-secondary"
-                      style={{ padding: '2px 6px', fontSize: 11 }}
-                      onClick={() => setCfg({ ...cfg, name_template: `${cfg.name_template} ${tag}`.trim() })}
+                      className="btn-secondary btn-xxs"
+                      onClick={() => setCfg({ ...cfg, name_template: `${cfg.name_template} ${item.token}`.trim() })}
                     >
-                      +{tag}
+                      {item.label}
                     </button>
                   ))}
                 </div>
               </div>
               <input
+                id="as-custom-template"
                 type="text"
+                className="mono-input"
                 value={cfg.name_template}
                 onChange={e => setCfg({ ...cfg, name_template: e.target.value })}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit', fontFamily: 'monospace', fontSize: 13 }}
               />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Business Prefix</label>
+            <div className="autosaver-two-col">
+              <div className="autosaver-field">
+                <label htmlFor="as-prefix">Prefix (before number)</label>
                 <input
+                  id="as-prefix"
                   type="text"
                   placeholder="e.g. AB"
                   value={cfg.prefix}
                   onChange={e => setCfg({ ...cfg, prefix: e.target.value })}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
                 />
               </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Business Suffix</label>
+              <div className="autosaver-field">
+                <label htmlFor="as-suffix">Label / Suffix</label>
                 <input
+                  id="as-suffix"
                   type="text"
                   placeholder="e.g. VIP"
                   value={cfg.suffix}
                   onChange={e => setCfg({ ...cfg, suffix: e.target.value })}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
                 />
               </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Next Counter Number</label>
+              <div className="autosaver-field">
+                <label htmlFor="as-counter">Next Lead Number</label>
                 <input
+                  id="as-counter"
                   type="number"
                   min={1}
                   value={cfg.counter_next}
                   onChange={e => setCfg({ ...cfg, counter_next: Number(e.target.value) })}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
                 />
               </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Zero Padding (0 = AB1, 3 = AB001)</label>
+              <div className="autosaver-field">
+                <label htmlFor="as-pad">Number Digits (0 = 1, 3 = 001)</label>
                 <input
+                  id="as-pad"
                   type="number"
                   min={0}
                   max={6}
                   value={cfg.counter_pad}
                   onChange={e => setCfg({ ...cfg, counter_pad: Number(e.target.value) })}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
                 />
               </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Fallback Name (if hidden)</label>
+              <div className="autosaver-field">
+                <label htmlFor="as-default-name">Fallback Name (when hidden)</label>
                 <input
+                  id="as-default-name"
                   type="text"
                   value={cfg.default_name}
                   onChange={e => setCfg({ ...cfg, default_name: e.target.value })}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
                 />
               </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Also Mirror to Contact List</label>
+              <div className="autosaver-field">
+                <label htmlFor="as-target-list">Also Copy into Contact List</label>
                 <select
+                  id="as-target-list"
                   value={cfg.target_list_id || ''}
                   onChange={e => setCfg({ ...cfg, target_list_id: e.target.value || null })}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit', fontSize: 13 }}
                 >
                   <option value="">None (WhatsApp Phonebook Only)</option>
                   {lists.map(l => (
-                    <option key={l.id} value={l.id}>{l.name}</option>
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
                   ))}
                 </select>
               </div>
             </div>
-          </div>
+          </section>
         </div>
 
         {/* Right: Start Message, vCard & Trigger Responses */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <div
-            style={{
-              background: 'var(--bg-secondary)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 12,
-              padding: 18,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-            }}
-          >
-            <h3 style={{ margin: 0, fontSize: 16 }}>2. Trigger & Start Message</h3>
+        <div className="autosaver-col">
+          <section className="autosaver-card">
+            <h3>2. Welcome Message &amp; Business Card</h3>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>When to Save Contact</label>
+            <div className="autosaver-two-col">
+              <div className="autosaver-field">
+                <label htmlFor="as-trigger-mode">When to Save Contact</label>
                 <select
+                  id="as-trigger-mode"
                   value={cfg.trigger_mode}
                   onChange={e => setCfg({ ...cfg, trigger_mode: e.target.value as 'all' | 'keyword' })}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit', fontSize: 13 }}
                 >
-                  <option value="all">Any First Message (All New Chats)</option>
-                  <option value="keyword">Specific Start Keywords Only</option>
+                  <option value="all">Every First Message (All New Chats)</option>
+                  <option value="keyword">Only When Specific Keywords Are Used</option>
                 </select>
               </div>
 
               {cfg.trigger_mode === 'keyword' && (
-                <div>
-                  <label style={{ display: 'block', fontSize: 12, opacity: 0.8 }}>Start Keywords (comma-separated)</label>
+                <div className="autosaver-field">
+                  <label htmlFor="as-start-keywords">Trigger Words (comma-separated)</label>
                   <input
+                    id="as-start-keywords"
                     type="text"
                     placeholder="hi, hello, save, menu"
                     value={cfg.start_keywords}
                     onChange={e => setCfg({ ...cfg, start_keywords: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
                   />
                 </div>
               )}
             </div>
 
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <label style={{ fontSize: 12, opacity: 0.8 }}>Welcome / Start Message (leave empty to save silently)</label>
-                <div style={{ display: 'flex', gap: 4 }}>
+            <div className="autosaver-field">
+              <div className="autosaver-label-row">
+                <label htmlFor="as-start-message">Welcome Message (leave blank to save silently)</label>
+                <div className="autosaver-chip-row">
                   <button
                     type="button"
-                    className="btn-secondary"
-                    style={{ padding: '2px 6px', fontSize: 11 }}
+                    className="btn-secondary btn-xxs"
                     onClick={() => setCfg({ ...cfg, start_message: `${cfg.start_message} {{saved_name}}`.trim() })}
                   >
-                    +{'{{saved_name}}'}
+                    + Saved Name
                   </button>
                   <button
                     type="button"
-                    className="btn-secondary"
-                    style={{ padding: '2px 6px', fontSize: 11 }}
+                    className="btn-secondary btn-xxs"
                     onClick={() => setCfg({ ...cfg, start_message: `${cfg.start_message} {{name}}`.trim() })}
                   >
-                    +{'{{name}}'}
+                    + WA Name
                   </button>
                 </div>
               </div>
               <textarea
+                id="as-start-message"
                 rows={3}
+                placeholder="Hi {{name}}! I have saved your contact as {{saved_name}}. Save mine back so you never miss our status updates!"
                 value={cfg.start_message}
                 onChange={e => setCfg({ ...cfg, start_message: e.target.value })}
-                style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit', fontSize: 13 }}
               />
             </div>
 
-            {/* Business vCard Option */}
-            <div style={{ padding: 12, borderRadius: 10, border: '1px solid var(--border-color)', background: 'var(--bg-primary)' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <div className="autosaver-vcard-box">
+              <label className="autosaver-vcard-toggle">
                 <input
                   type="checkbox"
                   checked={cfg.send_vcard}
                   onChange={e => setCfg({ ...cfg, send_vcard: e.target.checked })}
                 />
-                <Contact size={15} /> Also Send Our Business Contact Card (vCard) so they save us back
+                <Contact size={15} aria-hidden="true" />
+                <span>Also attach my Business Contact Card (vCard) so leads can save me in 1 tap</span>
               </label>
 
               {cfg.send_vcard && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
+                <div className="autosaver-two-col autosaver-vcard-inputs">
                   <input
                     type="text"
-                    placeholder="Business Name (e.g. Abrocodes)"
+                    aria-label="Business Name on vCard"
+                    placeholder="Business Name (e.g. Bloom Studio)"
                     value={cfg.vcard_name}
                     onChange={e => setCfg({ ...cfg, vcard_name: e.target.value })}
-                    style={{ padding: '7px 10px', borderRadius: 7, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'inherit', fontSize: 13 }}
                   />
                   <input
                     type="text"
+                    aria-label="Phone Number on vCard"
                     placeholder="Your Phone (e.g. 2348012345678)"
                     value={cfg.vcard_phone}
                     onChange={e => setCfg({ ...cfg, vcard_phone: e.target.value })}
-                    style={{ padding: '7px 10px', borderRadius: 7, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'inherit', fontSize: 13 }}
                   />
                 </div>
               )}
             </div>
-          </div>
+          </section>
 
-          {/* 3. Follow-Up Trigger Responses */}
-          <div
-            style={{
-              background: 'var(--bg-secondary)',
-              border: '1px solid var(--border-color)',
-              borderRadius: 12,
-              padding: 18,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <section className="autosaver-card">
+            <div className="autosaver-label-row">
               <div>
-                <h3 style={{ margin: 0, fontSize: 16 }}>3. Follow-Up Trigger Responses</h3>
-                <p style={{ margin: '2px 0 0', fontSize: 12, opacity: 0.7 }}>
-                  Trigger replies & tag saved contacts when they reply (e.g. "DONE", "1", "PRICE")
+                <h3>3. Follow-Up Reply Triggers</h3>
+                <p className="autosaver-hint">
+                  Automatically reply and tag a saved lead when they write words like “DONE” or “SAVED”.
                 </p>
               </div>
-              <button type="button" className="btn-secondary" style={{ padding: '5px 10px', fontSize: 12 }} onClick={addFollowUpRule}>
-                <Plus size={14} /> Add Trigger
+              <button type="button" className="btn-secondary btn-xs" onClick={addFollowUpRule}>
+                <Plus size={14} aria-hidden="true" />
+                <span>Add Trigger</span>
               </button>
             </div>
 
             {cfg.follow_up_rules.length === 0 ? (
-              <div style={{ padding: 14, textAlign: 'center', fontSize: 12, opacity: 0.65, border: '1px dashed var(--border-color)', borderRadius: 8 }}>
-                No follow-up triggers added yet.
-              </div>
+              <div className="autosaver-dashed-empty">No follow-up triggers added yet.</div>
             ) : (
               cfg.follow_up_rules.map((rule, idx) => (
-                <div
-                  key={rule.id || idx}
-                  style={{
-                    padding: 10,
-                    borderRadius: 8,
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--bg-primary)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                  }}
-                >
-                  <div style={{ display: 'flex', gap: 6 }}>
+                <div key={rule.id || idx} className="autosaver-followup-item">
+                  <div className="autosaver-followup-top">
                     <input
                       type="text"
+                      aria-label="Follow-up keywords"
                       placeholder="Keywords (e.g. done, saved, 1)"
                       value={rule.keywords}
                       onChange={e => {
@@ -629,10 +517,11 @@ export function AutoSaver() {
                         next[idx] = { ...rule, keywords: e.target.value };
                         setCfg({ ...cfg, follow_up_rules: next });
                       }}
-                      style={{ flex: 1, padding: '6px 8px', borderRadius: 6, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'inherit', fontSize: 12 }}
                     />
                     <input
                       type="text"
+                      className="autosaver-tag-input"
+                      aria-label="Contact tag"
                       placeholder="Tag (optional)"
                       value={rule.tag_custom1}
                       onChange={e => {
@@ -640,12 +529,11 @@ export function AutoSaver() {
                         next[idx] = { ...rule, tag_custom1: e.target.value };
                         setCfg({ ...cfg, follow_up_rules: next });
                       }}
-                      style={{ width: 120, padding: '6px 8px', borderRadius: 6, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'inherit', fontSize: 12 }}
                     />
                     <button
                       type="button"
-                      className="btn-secondary"
-                      style={{ padding: '4px 7px' }}
+                      className="btn-secondary btn-xs"
+                      aria-label="Remove follow-up trigger"
                       onClick={() =>
                         setCfg({
                           ...cfg,
@@ -653,11 +541,12 @@ export function AutoSaver() {
                         })
                       }
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={13} aria-hidden="true" />
                     </button>
                   </div>
                   <textarea
                     rows={2}
+                    aria-label="Follow-up reply message"
                     placeholder="Reply message..."
                     value={rule.reply_body}
                     onChange={e => {
@@ -665,40 +554,33 @@ export function AutoSaver() {
                       next[idx] = { ...rule, reply_body: e.target.value };
                       setCfg({ ...cfg, follow_up_rules: next });
                     }}
-                    style={{ width: '100%', padding: '6px 8px', borderRadius: 6, border: '1px solid var(--border-color)', background: 'var(--bg-secondary)', color: 'inherit', fontSize: 12 }}
                   />
                 </div>
               ))
             )}
-          </div>
+          </section>
         </div>
       </div>
 
-      {/* Quick Direct Phonebook Test Bar + Saved Contacts History */}
-      <div
-        style={{
-          background: 'var(--bg-secondary)',
-          border: '1px solid var(--border-color)',
-          borderRadius: 12,
-          padding: 18,
-        }}
-      >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-          <h3 style={{ margin: 0, fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Sparkles size={17} /> Auto-Saved WhatsApp Phonebook Contacts ({leads.length})
+      {/* Quick Test Save + Saved Leads History */}
+      <section className="autosaver-card">
+        <div className="autosaver-history-head">
+          <h3>
+            <Sparkles size={17} aria-hidden="true" />
+            <span>Auto-Saved Phonebook Leads ({leads.length})</span>
           </h3>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="autosaver-test-bar">
             <select
               value={testSessionId}
               onChange={e => setTestSessionId(e.target.value)}
               aria-label="Target session for test save"
-              style={{ padding: '6px 10px', borderRadius: 7, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit', fontSize: 13 }}
             >
-              <option value="">Latest Session</option>
+              <option value="">Latest Connected Line</option>
               {sessions.map(s => (
                 <option key={s.id} value={s.id}>
-                  {s.id.replace(/^[a-z0-9]+_/i, '')}{s.phone ? ` (+${s.phone})` : ''}
+                  {s.id.replace(/^[a-z0-9]+_/i, '')}
+                  {s.phone ? ` (+${s.phone})` : ''}
                 </option>
               ))}
             </select>
@@ -707,66 +589,70 @@ export function AutoSaver() {
               placeholder="Test Phone (234810...)"
               value={testPhone}
               onChange={e => setTestPhone(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: 7, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit', fontSize: 13 }}
             />
             <input
               type="text"
               placeholder="Name (optional)"
               value={testName}
               onChange={e => setTestName(e.target.value)}
-              style={{ padding: '6px 10px', borderRadius: 7, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit', fontSize: 13 }}
             />
-            <button type="button" className="btn-primary" style={{ padding: '6px 12px', fontSize: 13 }} disabled={testingSave} onClick={() => void handleTestSave()}>
-              <Send size={14} /> {testingSave ? 'Saving...' : 'Test Save to WA'}
+            <button
+              type="button"
+              className="btn-primary btn-xs"
+              disabled={testingSave}
+              onClick={() => void handleTestSave()}
+            >
+              <Send size={14} aria-hidden="true" />
+              <span>{testingSave ? 'Saving...' : 'Test Save to WA'}</span>
             </button>
           </div>
         </div>
 
         {leads.length === 0 ? (
-          <div style={{ padding: 30, textAlign: 'center', opacity: 0.7, fontSize: 13 }}>
-            No contacts auto-saved yet. Turn Auto-Saver ON or use "Test Save to WA" above.
+          <div className="autosaver-dashed-empty">
+            No contacts auto-saved yet. Turn Auto-Saver ON or try a test save above.
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <div className="autosaver-table-wrap">
+            <table className="autosaver-table">
               <thead>
-                <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)' }}>
-                  <th style={{ padding: 8 }}>#</th>
-                  <th style={{ padding: 8 }}>Saved Phonebook Name</th>
-                  <th style={{ padding: 8 }}>Phone</th>
-                  <th style={{ padding: 8 }}>Original WA Name</th>
-                  <th style={{ padding: 8 }}>Tag</th>
-                  <th style={{ padding: 8 }}>WA Phonebook Sync</th>
-                  <th style={{ padding: 8 }}>Saved At</th>
+                <tr>
+                  <th>#</th>
+                  <th>Saved Phonebook Name</th>
+                  <th>Phone</th>
+                  <th>Original WA Name</th>
+                  <th>Tag</th>
+                  <th>WhatsApp Sync</th>
+                  <th>Saved At</th>
                 </tr>
               </thead>
               <tbody>
                 {leads.map(l => (
-                  <tr key={l.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                    <td style={{ padding: 8, opacity: 0.7 }}>#{l.counter_num}</td>
-                    <td style={{ padding: 8, fontWeight: 700 }}>{l.saved_name}</td>
-                    <td style={{ padding: 8, fontFamily: 'monospace' }}>{l.phone}</td>
-                    <td style={{ padding: 8, opacity: 0.85 }}>{l.wa_name || '—'}</td>
-                    <td style={{ padding: 8 }}>{l.tag || '—'}</td>
-                    <td style={{ padding: 8 }}>
+                  <tr key={l.id}>
+                    <td className="muted">#{l.counter_num}</td>
+                    <td className="strong-cell">{l.saved_name}</td>
+                    <td className="mono">{l.phone}</td>
+                    <td>{l.wa_name || '—'}</td>
+                    <td>{l.tag || '—'}</td>
+                    <td>
                       {l.wa_synced ? (
-                        <span style={{ color: '#22c55e', display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600 }}>
-                          <CheckCircle2 size={14} /> Saved in WA
+                        <span className="sync-ok">
+                          <CheckCircle2 size={14} aria-hidden="true" /> Saved in WA
                         </span>
                       ) : (
-                        <span style={{ color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: 4 }} title={l.sync_error}>
-                          <AlertCircle size={14} /> Failed
+                        <span className="sync-err" title={l.sync_error}>
+                          <AlertCircle size={14} aria-hidden="true" /> Failed
                         </span>
                       )}
                     </td>
-                    <td style={{ padding: 8, opacity: 0.7 }}>{new Date(l.created_at).toLocaleString()}</td>
+                    <td className="muted">{new Date(l.created_at).toLocaleString()}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

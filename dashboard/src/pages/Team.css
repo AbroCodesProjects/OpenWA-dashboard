@@ -1,0 +1,505 @@
+.team-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.team-page .team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1.25rem;
+}
+
+.team-page .team-card {
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.25rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.team-page .team-invites-banner {
+  border-color: rgba(37, 211, 102, 0.45);
+  background: linear-gradient(180deg, rgba(37, 211, 102, 0.06), var(--bg-white));
+}
+
+.team-page .team-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.team-page .team-directory-head {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.team-page .team-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-primary);
+}
+
+.team-page .team-card-title-row svg {
+  color: var(--primary-text);
+  flex-shrink: 0;
+}
+
+.team-page .team-card-title-row h2 {
+  margin: 0;
+  font-size: 1.025rem;
+  font-weight: 700;
+}
+
+.team-page .team-card-subtitle {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.team-page .team-card-subtitle code {
+  font-size: 0.78rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+}
+
+.team-page .team-invite-list,
+.team-page .team-org-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.team-page .team-invite-row,
+.team-page .team-org-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-light);
+}
+
+.team-page .team-org-row.active {
+  background: var(--primary-soft);
+  border-color: rgba(37, 211, 102, 0.45);
+}
+
+.team-page .team-invite-info,
+.team-page .team-org-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.team-page .team-org-name-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.team-page .team-invite-org,
+.team-page .team-org-name {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.team-page .team-org-kind {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.team-page .team-invite-meta,
+.team-page .team-org-sub {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.team-page .team-invite-actions,
+.team-page .team-org-action {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.team-page .team-current-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primary-text);
+  white-space: nowrap;
+}
+
+.team-page .team-rename-form,
+.team-page .team-form,
+.team-page .team-invite-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.team-page .team-rename-form {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.team-page .team-rename-form label,
+.team-page .team-field label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.team-page .team-inline-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.team-page .team-inline-row input {
+  flex: 1;
+}
+
+.team-page .team-invite-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.85rem;
+}
+
+.team-page .team-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.team-page .team-field-wide {
+  grid-column: 1 / -1;
+}
+
+.team-page input[type='text'],
+.team-page input[type='email'],
+.team-page select,
+.team-page textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.55rem 0.75rem;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  background: var(--bg-white);
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+}
+
+.team-page input[type='text']:focus,
+.team-page input[type='email']:focus,
+.team-page select:focus,
+.team-page textarea:focus {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--focus-ring-soft);
+}
+
+.team-page .team-role-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.team-page .team-role-hint svg {
+  color: var(--primary-text);
+  flex-shrink: 0;
+}
+
+.team-page .team-preview-box {
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.team-page .team-preview-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.team-page .team-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.team-page .team-btn-primary,
+.team-page .team-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.52rem 0.95rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.team-page .team-btn-primary {
+  background: var(--primary);
+  color: #0f172a;
+  border: 1px solid transparent;
+}
+
+.team-page .team-btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.team-page .team-btn-secondary {
+  background: var(--bg-white);
+  color: var(--text-primary);
+  border: 1px solid var(--control-border);
+}
+
+.team-page .team-btn-secondary:hover:not(:disabled) {
+  background: var(--bg-light);
+}
+
+.team-page .team-btn-primary:disabled,
+.team-page .team-btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.team-page .team-invite-link-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 9px;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+}
+
+.team-page .team-invite-link-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.team-page .team-invite-link-copy strong {
+  color: var(--text-primary);
+}
+
+.team-page .team-invite-url {
+  display: block;
+  font-size: 0.78rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 6px;
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.team-page .team-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.team-page .team-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.team-page .team-table th {
+  text-align: start;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding: 0.6rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.team-page .team-table td {
+  padding: 0.75rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.team-page .team-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.team-page .team-member-name {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.team-page .team-you-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.team-page .team-member-email {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.team-page .team-role-text {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.team-page .team-status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.team-page .team-status-dot::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.team-page .team-status-dot.status-active::before {
+  background: var(--primary-text);
+}
+
+.team-page .team-status-dot.status-pending::before {
+  background: #d97706;
+}
+
+.team-page .team-status-dot.status-declined::before,
+.team-page .team-status-dot.status-suspended::before {
+  background: var(--error-text);
+}
+
+.team-page .team-greeting-snippet {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.team-page .team-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.team-page .team-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-white);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.team-page .team-icon-btn:hover:not(:disabled) {
+  background: var(--bg-light);
+  color: var(--text-primary);
+}
+
+.team-page .team-icon-btn.danger:hover:not(:disabled) {
+  color: var(--error-text);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.team-page .team-empty-cell {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 1.5rem;
+}
+
+.team-page .team-edit-drawer {
+  margin-top: 0.5rem;
+  padding: 1rem 1.1rem;
+  border-radius: 10px;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.team-page .team-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.team-page .team-edit-head h3 {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+@media (max-width: 680px) {
+  .team-page .team-invite-row,
+  .team-page .team-invite-link-box,
+  .team-page .team-directory-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (forced-colors: active) {
+  .team-page .team-org-row.active {
+    border: 3px solid CanvasText;
+  }
+
+  .team-page .team-btn-primary {
+    border: 1px solid ButtonText;
+  }
+}

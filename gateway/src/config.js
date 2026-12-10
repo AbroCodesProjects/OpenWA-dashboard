@@ -1,14 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 // All configuration comes from environment variables. Secrets (the OpenWA master key and the
 // database URL) are never written to disk by this app and never sent to the browser.
-
-function required(name) {
-  const value = process.env[name];
-  if (!value) {
-    console.error(`[config] Missing required environment variable ${name}`);
-    process.exit(1);
-  }
-  return value;
-}
 
 const bool = (name, fallback) => {
   const raw = process.env[name];
@@ -21,19 +15,26 @@ const int = (name, fallback) => {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 };
 
+function resolveStaticDir() {
+  if (process.env.STATIC_DIR) return process.env.STATIC_DIR;
+  const gatewayPublic = new URL('../public', import.meta.url).pathname;
+  if (fs.existsSync(path.join(gatewayPublic, 'index.html'))) return gatewayPublic;
+  return new URL('../../dashboard/dist', import.meta.url).pathname;
+}
+
 export const config = {
   port: int('PORT', 3000),
 
-  // Postgres connection string, e.g. postgresql://user:pass@host:5432/dbname
-  databaseUrl: required('DATABASE_URL'),
+  // Postgres connection string, e.g. postgresql://user:pass@host:5432/dbname (optional: falls back to in-memory store)
+  databaseUrl: (process.env.DATABASE_URL ?? '').trim(),
   // Set DATABASE_SSL=true if your Postgres requires TLS (certificate is not verified unless
   // DATABASE_SSL_VERIFY=true, because many self-hosted servers use self-signed certificates).
   databaseSsl: bool('DATABASE_SSL', false),
   databaseSslVerify: bool('DATABASE_SSL_VERIFY', false),
 
   // Where your OpenWA API lives, and the master API key the gateway uses on behalf of every user.
-  openwaUrl: required('OPENWA_URL').replace(/\/+$/, ''),
-  openwaKey: required('OPENWA_MASTER_KEY'),
+  openwaUrl: (process.env.OPENWA_URL ?? '').trim().replace(/\/+$/, ''),
+  openwaKey: (process.env.OPENWA_MASTER_KEY ?? '').trim(),
 
   // SaaS limits and switches.
   maxSessionsPerUser: int('MAX_SESSIONS_PER_USER', 1),
@@ -51,7 +52,7 @@ export const config = {
   trustProxy: int('TRUST_PROXY', 1),
 
   // Built dashboard files served by this same process (same origin => cookies just work).
-  staticDir: process.env.STATIC_DIR ?? new URL('../public', import.meta.url).pathname,
+  staticDir: resolveStaticDir(),
 
   version: '1.0.0',
 };

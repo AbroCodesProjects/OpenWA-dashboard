@@ -3,31 +3,53 @@
   width: 100%;
   box-sizing: border-box;
   overflow-x: hidden;
+  max-width: 960px;
 }
 
-.account-card {
+.account-page .account-explainer {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.9rem 1.15rem;
+  margin-bottom: 1.5rem;
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.account-page .account-explainer svg {
+  color: var(--primary-text);
+  margin-top: 0.15rem;
+}
+
+.account-page .account-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-sm);
   padding: 1.5rem;
   margin-bottom: 1.5rem;
-  max-width: 860px;
 }
 
-.account-card h2 {
+.account-page .account-card h2 {
   margin: 0 0 0.75rem;
   font-size: 1.1rem;
   color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
-.account-muted {
+.account-page .account-muted {
   color: var(--text-secondary);
   font-size: 0.9rem;
   line-height: 1.5;
 }
 
-.account-card code {
+.account-page .account-card code {
   padding: 0.1rem 0.35rem;
   font-size: 0.85em;
   color: var(--text-primary);
@@ -37,34 +59,42 @@
   word-break: break-all;
 }
 
-.account-facts {
+.account-page .account-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 1rem;
   margin: 0;
 }
 
-.account-facts dt {
+.account-page .account-facts-spaced {
+  margin-bottom: 1rem;
+}
+
+.account-page .account-facts dt {
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
 }
 
-.account-facts dd {
-  margin: 0.2rem 0 0;
+.account-page .account-facts dd {
+  margin: 0.25rem 0 0;
   color: var(--text-primary);
   font-weight: 500;
 }
 
-.account-create {
+.account-page .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.account-page .account-create {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
   margin: 1rem 0;
 }
 
-.account-create input {
+.account-page .account-create input {
   flex: 1 1 220px;
   min-width: 0;
   padding: 0.65rem 0.875rem;
@@ -75,12 +105,12 @@
   border-radius: var(--radius);
 }
 
-.account-create input:focus {
+.account-page .account-create input:focus {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
-.account-newkey {
+.account-page .account-newkey {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
@@ -92,20 +122,20 @@
   color: var(--text-primary);
 }
 
-.account-newkey-row {
+.account-page .account-newkey-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.6rem;
 }
 
-.account-newkey-row code {
+.account-page .account-newkey-row code {
   flex: 1 1 260px;
   min-width: 0;
   padding: 0.5rem 0.65rem;
 }
 
-.account-dismiss {
+.account-page .account-dismiss {
   align-self: flex-start;
   padding: 0;
   font: inherit;
@@ -117,18 +147,18 @@
   cursor: pointer;
 }
 
-.account-table-wrap {
+.account-page .account-table-wrap {
   overflow-x: auto;
 }
 
-.account-table {
+.account-page .account-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 0.9rem;
 }
 
-.account-table th,
-.account-table td {
+.account-page .account-table th,
+.account-page .account-table td {
   padding: 0.65rem 0.75rem;
   text-align: start;
   border-bottom: 1px solid var(--border);
@@ -136,12 +166,33 @@
   white-space: nowrap;
 }
 
-.account-table th {
+.account-page .account-table th {
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--text-muted);
+}
+
+.account-page .account-snippet-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.85rem 1rem;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.account-page .account-snippet-box pre {
+  margin: 0;
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+  overflow-x: auto;
+  flex: 1 1 260px;
 }
 
 @media (max-width: 640px) {

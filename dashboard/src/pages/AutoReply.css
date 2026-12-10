@@ -1,0 +1,380 @@
+.autoreply-page {
+  padding: 2rem;
+  width: 100%;
+  box-sizing: border-box;
+  max-width: 1240px;
+}
+
+.autoreply-page .autoreply-presets-card {
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.autoreply-page .autoreply-presets-head {
+  margin-bottom: 0.75rem;
+}
+
+.autoreply-page .autoreply-presets-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.autoreply-page .autoreply-presets-title svg {
+  color: var(--primary-text);
+}
+
+.autoreply-page .autoreply-presets-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.autoreply-page .autoreply-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  gap: 0.2rem;
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.autoreply-page .autoreply-preset-btn:hover {
+  border-color: var(--primary-text);
+  background: var(--bg-white);
+}
+
+.autoreply-page .autoreply-preset-btn strong {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.autoreply-page .autoreply-preset-btn span {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.35;
+}
+
+.autoreply-page .autoreply-builder {
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.autoreply-page .autoreply-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.autoreply-page .autoreply-col h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.autoreply-page .autoreply-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.autoreply-page .autoreply-field-grow {
+  flex: 1;
+}
+
+.autoreply-page .autoreply-field label,
+.autoreply-page .autoreply-label {
+  font-size: 0.825rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.autoreply-page .autoreply-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.autoreply-page .autoreply-field input,
+.autoreply-page .autoreply-field select,
+.autoreply-page .autoreply-field textarea {
+  width: 100%;
+  padding: 0.625rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background-color: var(--bg-white);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+.autoreply-page .autoreply-field input:focus,
+.autoreply-page .autoreply-field textarea:focus {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow:
+    0 0 0 1px var(--focus-ring),
+    0 0 0 3px var(--primary-soft);
+}
+
+.autoreply-page .autoreply-field textarea {
+  resize: vertical;
+  min-height: 120px;
+}
+
+.autoreply-page .autoreply-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.autoreply-page .autoreply-chip-row {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.autoreply-page .btn-xs {
+  padding: 0.4rem 0.7rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.autoreply-page .btn-xxs {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.autoreply-page .cap {
+  text-transform: capitalize;
+}
+
+.autoreply-page .autoreply-hint {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.autoreply-page .autoreply-save-btn {
+  margin-top: auto;
+  justify-content: center;
+  width: 100%;
+}
+
+.autoreply-page .autoreply-state-box {
+  padding: 2.5rem;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.autoreply-page .autoreply-empty-box {
+  padding: 3rem 1.5rem;
+  text-align: center;
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.autoreply-page .autoreply-empty-box svg {
+  color: var(--text-muted);
+}
+
+.autoreply-page .autoreply-empty-box h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.autoreply-page .autoreply-empty-box p {
+  margin: 0 0 0.5rem;
+  max-width: 52ch;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.autoreply-page .autoreply-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1.75rem;
+}
+
+.autoreply-page .autoreply-rule-card {
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.1rem 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.autoreply-page .autoreply-rule-card.is-paused {
+  opacity: 0.72;
+}
+
+.autoreply-page .autoreply-rule-main {
+  flex: 1;
+  min-width: 240px;
+}
+
+.autoreply-page .autoreply-rule-top {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.autoreply-page .autoreply-rule-top strong {
+  font-size: 1rem;
+  color: var(--text-primary);
+}
+
+.autoreply-page .autoreply-status-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.autoreply-page .autoreply-status-tag.is-active {
+  color: var(--primary-text);
+}
+
+.autoreply-page .autoreply-status-tag.is-paused {
+  color: var(--text-muted);
+}
+
+.autoreply-page .autoreply-rule-match {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.autoreply-page .autoreply-rule-reply {
+  margin: 0.45rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.autoreply-page .autoreply-rule-meta {
+  margin-top: 0.5rem;
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.autoreply-page .autoreply-rule-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.autoreply-page .autoreply-rule-actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.autoreply-page .autoreply-logs-card {
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.autoreply-page .autoreply-logs-card h3 {
+  margin: 0 0 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+}
+
+.autoreply-page .autoreply-table-wrap {
+  overflow-x: auto;
+}
+
+.autoreply-page .autoreply-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.autoreply-page .autoreply-table th,
+.autoreply-page .autoreply-table td {
+  padding: 0.65rem 0.75rem;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+}
+
+.autoreply-page .autoreply-table th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.autoreply-page .autoreply-table td.mono {
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.autoreply-page .autoreply-table td.strong-cell {
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .autoreply-page .autoreply-presets-grid,
+  .autoreply-page .autoreply-builder {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .autoreply-page {
+    padding: 1rem;
+  }
+
+  .autoreply-page .autoreply-two-col {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "whatsmefy",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "dashboard",
+    "gateway"
+  ],
+  "scripts": {
+    "dev": "npm run build:fast --workspace=whatsmefy-dashboard && node gateway/src/index.js",
+    "build": "npm run build:dashboard",
+    "build:dashboard": "npm run build --workspace=whatsmefy-dashboard",
+    "start": "node gateway/src/index.js",
+    "lint": "npm run lint --workspace=whatsmefy-dashboard"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

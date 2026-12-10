@@ -166,6 +166,9 @@ async function relay(upstream, res, { prefix, scrubSuccess = false }) {
 // ---------------------------------------------------------------------------------------------
 const json = express.json({ limit: '1mb' });
 
+// Standalone in-memory session store used when OPENWA_URL is not configured
+const standaloneSessions = new Map();
+
 // List: built from the user's own sessions, one by one, so no other customer's session can slip in.
 sessionsRouter.get('/', async (req, res, next) => {
   try {
@@ -173,6 +176,12 @@ sessionsRouter.get('/', async (req, res, next) => {
       `SELECT openwa_session_id FROM wm_sessions WHERE user_id = $1 ORDER BY created_at ASC`,
       [req.user.id],
     );
+    if (!config.openwaUrl) {
+      const list = rows
+        .map(({ openwa_session_id: id }) => standaloneSessions.get(id))
+        .filter(Boolean);
+      return res.json(scrub(list, req.user.prefix));
+    }
     const results = await Promise.all(
       rows.map(async ({ openwa_session_id: id }) => {
         const upstream = await fetch(upstreamUrl(`/sessions/${encodeURIComponent(id)}`), {
@@ -201,6 +210,9 @@ sessionsRouter.get('/', async (req, res, next) => {
 // Create: enforce the plan limit, namespace the name, record ownership.
 sessionsRouter.post('/', json, async (req, res, next) => {
   try {
+    if (req.org?.role === 'viewer' || req.org?.role === 'agent') {
+      return res.status(403).json({ message: 'Only organization owners, admins, or supervisors can create WhatsApp sessions.' });
+    }
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     if (!NAME_RE.test(name) || name.length < NAME_MIN || name.length > NAME_MAX) {
@@ -220,6 +232,24 @@ sessionsRouter.post('/', json, async (req, res, next) => {
     const payload = {};
     for (const field of CREATE_FIELDS) if (body[field] !== undefined) payload[field] = body[field];
     payload.name = `${req.user.prefix}${name}`;
+
+    if (!config.openwaUrl) {
+      const now = new Date().toISOString();
+      const created = {
+        id: payload.name,
+        name: payload.name,
+        status: 'created',
+        engineLoaded: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      standaloneSessions.set(created.id, created);
+      await q(`INSERT INTO wm_sessions (openwa_session_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [
+        created.id,
+        req.user.id,
+      ]);
+      return res.status(201).json(scrub(created, req.user.prefix));
+    }
 
     const upstream = await fetch(upstreamUrl('/sessions'), upstreamInit(req, { body: JSON.stringify(payload) }));
     if (!upstream.ok || !isJsonResponse(upstream)) {
@@ -284,8 +314,21 @@ sessionsRouter.use(async (req, res, next) => {
     }
     if (!(await owns(req.user.id, sessionId))) return notFound(res);
 
+    if (req.org?.role === 'viewer' && req.method !== 'GET' && req.method !== 'HEAD') {
+      return res.status(403).json({ message: 'Viewers have read-only access in this organization.' });
+    }
+
     const path = `/sessions/${sessionId}${rest}`;
     const isSessionRoot = rest === '';
+
+    if (isSessionRoot && (req.method === 'DELETE' || req.method === 'PATCH' || req.method === 'PUT')) {
+      if (req.org?.role === 'agent') {
+        return res.status(403).json({ message: 'Agents cannot modify or delete WhatsApp sessions.' });
+      }
+      if (req.method === 'DELETE' && req.org?.role === 'supervisor') {
+        return res.status(403).json({ message: 'Only organization owners or admins can delete WhatsApp sessions.' });
+      }
+    }
 
     // Renaming (PATCH/PUT on the session itself) keeps the name inside the user's namespace.
     let body;
@@ -302,6 +345,28 @@ sessionsRouter.use(async (req, res, next) => {
         parsed.name = `${req.user.prefix}${name}`;
       }
       body = JSON.stringify(parsed);
+    }
+
+    if (!config.openwaUrl) {
+      const existing = standaloneSessions.get(sessionId);
+      if (isSessionRoot && req.method === 'GET') {
+        if (!existing) return notFound(res);
+        return res.json(scrub(existing, req.user.prefix));
+      }
+      if (isSessionRoot && req.method === 'DELETE') {
+        standaloneSessions.delete(sessionId);
+        await q(`DELETE FROM wm_sessions WHERE openwa_session_id = $1 AND user_id = $2`, [sessionId, req.user.id]);
+        forgetOwned(req.user.id, sessionId);
+        return res.status(204).end();
+      }
+      if (rest === '/chats' && req.method === 'GET') return res.json([]);
+      if (rest === '/contacts' && req.method === 'GET') return res.json([]);
+      if (rest === '/webhooks' && req.method === 'GET') return res.json([]);
+      if (rest === '/templates' && req.method === 'GET') return res.json([]);
+      if (rest === '/groups' && req.method === 'GET') return res.json([]);
+      return res.status(503).json({
+        message: 'WhatsApp engine is not connected. Set OPENWA_URL and OPENWA_MASTER_KEY to connect an OpenWA instance.',
+      });
     }
 
     const upstream = await fetch(upstreamUrl(path, search), upstreamInit(req, { body }));

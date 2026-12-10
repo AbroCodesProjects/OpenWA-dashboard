@@ -9,54 +9,74 @@ import {
   Clock,
   CheckCircle2,
   Smartphone,
+  Info,
 } from 'lucide-react';
+import { PageHeader } from '../components/PageHeader';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useToastActions } from '../hooks/useToast';
 import { useSessionsQuery } from '../hooks/queries';
+import { autoReplyApi, type AutoReplyRule, type AutoReplyLog } from '../services/api';
+import './AutoReply.css';
 
-interface AutoReplyRule {
-  id: string;
+const STARTER_PRESETS: Array<{
+  title: string;
+  summary: string;
   name: string;
-  session_ids?: string[];
-  match_type: 'contains' | 'exact' | 'starts_with' | 'regex' | 'fallback';
+  matchType: AutoReplyRule['match_type'];
   keywords: string;
-  reply_type: 'text' | 'image' | 'video' | 'document';
-  reply_body: string;
-  media_url: string | null;
-  target_scope: 'private' | 'group' | 'all';
-  cooldown_min: number;
+  replyBody: string;
+  targetScope: AutoReplyRule['target_scope'];
+  cooldownMin: number;
   priority: number;
-  is_active: boolean;
-  hit_count: number;
-  created_at: string;
-}
+}> = [
+  {
+    title: 'Welcome greeting',
+    summary: 'Greets customers who say hi or hello',
+    name: 'Welcome Greeting',
+    matchType: 'contains',
+    keywords: 'hi, hello, hey, good morning',
+    replyBody:
+      '{Hi|Hello} {{name}}! Thanks for messaging us. Let us know what you need today and a team member will help shortly.',
+    targetScope: 'private',
+    cooldownMin: 60,
+    priority: 10,
+  },
+  {
+    title: 'Prices & catalog',
+    summary: 'Sends pricing automatically when asked',
+    name: 'Pricing & Catalog',
+    matchType: 'contains',
+    keywords: 'price, pricing, cost, how much, catalog',
+    replyBody:
+      'Hi {{name}}, here are our current packages:\n1. Starter Plan\n2. Growth Plan\nReply with the option you want and we will send payment details.',
+    targetScope: 'private',
+    cooldownMin: 15,
+    priority: 5,
+  },
+  {
+    title: 'After-hours fallback',
+    summary: 'Catches any unmatched message',
+    name: 'General Auto-Reply',
+    matchType: 'fallback',
+    keywords: '',
+    replyBody:
+      'Thanks for reaching out, {{name}}! We received your message and will get back to you as soon as possible.',
+    targetScope: 'private',
+    cooldownMin: 120,
+    priority: 99,
+  },
+];
 
-interface AutoReplyLog {
-  id: string;
-  rule_name: string;
-  session_id?: string;
-  chat_id: string;
-  sender_name: string;
-  incoming_text: string;
-  reply_sent: string;
-  created_at: string;
-}
-
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'XMLHttpRequest',
-      ...(init?.headers || {}),
-    },
-    ...init,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.message || `Request failed (${res.status})`);
-  return data as T;
-}
+const MATCH_HELP: Record<AutoReplyRule['match_type'], string> = {
+  contains: 'Triggers whenever the word appears anywhere in the customer’s message.',
+  exact: 'Triggers only when the entire message matches one of your keywords.',
+  starts_with: 'Triggers when the customer’s message starts with one of your keywords.',
+  regex: 'Advanced pattern matching for developers using regular expressions.',
+  fallback: 'Runs only when no other keyword rule matched the message.',
+};
 
 export function AutoReply() {
+  useDocumentTitle('Keyword Auto-Reply');
   const { success: toastSuccess, error: toastError } = useToastActions();
   const { data: sessions = [] } = useSessionsQuery(30_000);
   const [rules, setRules] = useState<AutoReplyRule[]>([]);
@@ -67,12 +87,12 @@ export function AutoReply() {
   // Rule form state
   const [name, setName] = useState('');
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
-  const [matchType, setMatchType] = useState<'contains' | 'exact' | 'starts_with' | 'regex' | 'fallback'>('contains');
+  const [matchType, setMatchType] = useState<AutoReplyRule['match_type']>('contains');
   const [keywords, setKeywords] = useState('');
-  const [replyType, setReplyType] = useState<'text' | 'image' | 'video' | 'document'>('text');
+  const [replyType, setReplyType] = useState<AutoReplyRule['reply_type']>('text');
   const [replyBody, setReplyBody] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
-  const [targetScope, setTargetScope] = useState<'private' | 'group' | 'all'>('private');
+  const [targetScope, setTargetScope] = useState<AutoReplyRule['target_scope']>('private');
   const [cooldownMin, setCooldownMin] = useState(0);
   const [priority, setPriority] = useState(10);
   const [saving, setSaving] = useState(false);
@@ -87,9 +107,22 @@ export function AutoReply() {
     setSelectedSessionIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
   };
 
+  const applyPreset = (preset: (typeof STARTER_PRESETS)[number]) => {
+    setName(preset.name);
+    setMatchType(preset.matchType);
+    setKeywords(preset.keywords);
+    setReplyType('text');
+    setReplyBody(preset.replyBody);
+    setMediaUrl('');
+    setTargetScope(preset.targetScope);
+    setCooldownMin(preset.cooldownMin);
+    setPriority(preset.priority);
+    setShowBuilder(true);
+  };
+
   const loadData = useCallback(async () => {
     try {
-      const data = await apiFetch<{ rules: AutoReplyRule[]; logs: AutoReplyLog[] }>('/autoreplies');
+      const data = await autoReplyApi.list();
       setRules(data.rules || []);
       setLogs(data.logs || []);
     } catch (err) {
@@ -112,20 +145,17 @@ export function AutoReply() {
 
     setSaving(true);
     try {
-      await apiFetch('/autoreplies', {
-        method: 'POST',
-        body: JSON.stringify({
-          name,
-          sessionIds: selectedSessionIds,
-          matchType,
-          keywords,
-          replyType,
-          replyBody,
-          mediaUrl: replyType === 'text' ? null : mediaUrl,
-          targetScope,
-          cooldownMin,
-          priority,
-        }),
+      await autoReplyApi.create({
+        name,
+        sessionIds: selectedSessionIds,
+        matchType,
+        keywords,
+        replyType,
+        replyBody,
+        mediaUrl: replyType === 'text' ? null : mediaUrl,
+        targetScope,
+        cooldownMin,
+        priority,
       });
       toastSuccess('Auto-reply rule created');
       setShowBuilder(false);
@@ -144,7 +174,7 @@ export function AutoReply() {
 
   const handleToggle = async (id: string) => {
     try {
-      await apiFetch(`/autoreplies/${id}/toggle`, { method: 'PATCH' });
+      await autoReplyApi.toggle(id);
       void loadData();
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Toggle failed');
@@ -153,7 +183,7 @@ export function AutoReply() {
 
   const handleDelete = async (id: string) => {
     try {
-      await apiFetch(`/autoreplies/${id}`, { method: 'DELETE' });
+      await autoReplyApi.remove(id);
       toastSuccess('Rule deleted');
       void loadData();
     } catch (err) {
@@ -162,61 +192,66 @@ export function AutoReply() {
   };
 
   return (
-    <div className="page-container" style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 20px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24, gap: 12, flexWrap: 'wrap' }}>
-        <div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Bot size={24} /> Keyword Auto-Reply
-          </h1>
-          <p style={{ margin: '4px 0 0', opacity: 0.75, fontSize: 14 }}>
-            Automatically respond to incoming WhatsApp keywords per session or across all connected numbers
-          </p>
+    <div className="autoreply-page">
+      <PageHeader
+        title="Keyword Auto-Reply"
+        subtitle="Automatically answer incoming WhatsApp messages with instant replies—no coding needed."
+        actions={
+          <button type="button" className="btn-primary" onClick={() => setShowBuilder(v => !v)}>
+            <Plus size={18} aria-hidden="true" />
+            <span>{showBuilder ? 'Close Builder' : 'New Auto-Reply'}</span>
+          </button>
+        }
+      />
+
+      <section className="autoreply-presets-card" aria-label="Quick starter templates">
+        <div className="autoreply-presets-head">
+          <div className="autoreply-presets-title">
+            <Info size={16} aria-hidden="true" />
+            <span>Start fast with a ready-made template (click any example to customize)</span>
+          </div>
         </div>
-        <button className="btn-primary" onClick={() => setShowBuilder(v => !v)}>
-          <Plus size={18} /> {showBuilder ? 'Close Rule Builder' : 'New Auto-Reply'}
-        </button>
-      </div>
+        <div className="autoreply-presets-grid">
+          {STARTER_PRESETS.map(preset => (
+            <button
+              key={preset.title}
+              type="button"
+              className="autoreply-preset-btn"
+              onClick={() => applyPreset(preset)}
+            >
+              <strong>{preset.title}</strong>
+              <span>{preset.summary}</span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       {showBuilder && (
-        <div
-          style={{
-            background: 'var(--bg-secondary)',
-            border: '1px solid var(--border-color)',
-            borderRadius: 12,
-            padding: 20,
-            marginBottom: 24,
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-            gap: 20,
-          }}
-        >
+        <div className="autoreply-builder">
           {/* Left: Trigger Setup */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <h3 style={{ margin: 0, fontSize: 16 }}>1. Trigger Condition</h3>
+          <div className="autoreply-col">
+            <h3>1. When should this reply run?</h3>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Rule Name</label>
+            <div className="autoreply-field">
+              <label htmlFor="ar-rule-name">Rule Name</label>
               <input
+                id="ar-rule-name"
                 type="text"
                 placeholder="e.g. Price List Inquiry"
                 value={name}
                 onChange={e => setName(e.target.value)}
-                style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
               />
             </div>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                Target WhatsApp Session(s)
-              </label>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div className="autoreply-field">
+              <span className="autoreply-label">Target WhatsApp Line(s)</span>
+              <div className="autoreply-chip-row">
                 <button
                   type="button"
-                  className={selectedSessionIds.length === 0 ? 'btn-primary' : 'btn-secondary'}
-                  style={{ padding: '5px 10px', fontSize: 12 }}
+                  className={selectedSessionIds.length === 0 ? 'btn-primary btn-xs' : 'btn-secondary btn-xs'}
                   onClick={() => setSelectedSessionIds([])}
                 >
-                  All Sessions
+                  All Lines
                 </button>
                 {sessions.map(s => {
                   const active = selectedSessionIds.includes(s.id);
@@ -224,175 +259,169 @@ export function AutoReply() {
                     <button
                       key={s.id}
                       type="button"
-                      className={active ? 'btn-primary' : 'btn-secondary'}
-                      style={{ padding: '5px 10px', fontSize: 12 }}
+                      className={active ? 'btn-primary btn-xs' : 'btn-secondary btn-xs'}
                       onClick={() => toggleSessionSelection(s.id)}
                     >
-                      <Smartphone size={12} /> {formatSessionLabel(s.id)}
+                      <Smartphone size={12} aria-hidden="true" /> {formatSessionLabel(s.id)}
                     </button>
                   );
                 })}
               </div>
-              <div style={{ fontSize: 11, opacity: 0.7, marginTop: 4 }}>
+              <p className="autoreply-hint">
                 {selectedSessionIds.length === 0
-                  ? 'Applies to all connected WhatsApp sessions.'
-                  : `Active on ${selectedSessionIds.length} selected session(s).`}
-              </div>
+                  ? 'Active on all connected WhatsApp lines.'
+                  : `Active only on ${selectedSessionIds.length} selected line(s).`}
+              </p>
             </div>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Match Type</label>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div className="autoreply-field">
+              <span className="autoreply-label">How to match incoming messages</span>
+              <div className="autoreply-chip-row">
                 {(
                   [
-                    ['contains', 'Contains'],
-                    ['exact', 'Exact Match'],
-                    ['starts_with', 'Starts With'],
-                    ['regex', 'Regex'],
-                    ['fallback', 'Fallback (Any)'],
+                    ['contains', 'Contains word'],
+                    ['exact', 'Exact phrase'],
+                    ['starts_with', 'Starts with'],
+                    ['fallback', 'Any other message'],
+                    ['regex', 'Pattern (Regex)'],
                   ] as const
                 ).map(([val, label]) => (
                   <button
                     key={val}
                     type="button"
-                    className={matchType === val ? 'btn-primary' : 'btn-secondary'}
-                    style={{ padding: '6px 10px', fontSize: 12 }}
+                    className={matchType === val ? 'btn-primary btn-xs' : 'btn-secondary btn-xs'}
                     onClick={() => setMatchType(val)}
                   >
                     {label}
                   </button>
                 ))}
               </div>
+              <p className="autoreply-hint">{MATCH_HELP[matchType]}</p>
             </div>
 
             {matchType !== 'fallback' && (
-              <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>
-                  {matchType === 'regex' ? 'Regular Expression' : 'Trigger Keywords (comma-separated)'}
+              <div className="autoreply-field">
+                <label htmlFor="ar-keywords">
+                  {matchType === 'regex' ? 'Regular Expression' : 'Trigger Words (separate multiple with commas)'}
                 </label>
                 <input
+                  id="ar-keywords"
                   type="text"
-                  placeholder={matchType === 'regex' ? '^(price|cost|how much)\\b' : 'price, pricing, how much, catalogue'}
+                  placeholder={matchType === 'regex' ? '^(price|cost|how much)\\b' : 'price, pricing, how much, catalog'}
                   value={keywords}
                   onChange={e => setKeywords(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
                 />
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, opacity: 0.8, marginBottom: 4 }}>Chat Scope</label>
+            <div className="autoreply-two-col">
+              <div className="autoreply-field">
+                <label htmlFor="ar-scope">Where to reply</label>
                 <select
+                  id="ar-scope"
                   value={targetScope}
-                  onChange={e => setTargetScope(e.target.value as 'private' | 'group' | 'all')}
-                  style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
+                  onChange={e => setTargetScope(e.target.value as AutoReplyRule['target_scope'])}
                 >
-                  <option value="private">Private Chats Only</option>
-                  <option value="group">Groups Only</option>
-                  <option value="all">Private & Groups</option>
+                  <option value="private">1-on-1 Chats Only</option>
+                  <option value="group">Group Chats Only</option>
+                  <option value="all">Both Private &amp; Groups</option>
                 </select>
               </div>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, opacity: 0.8, marginBottom: 4 }}>Cooldown (minutes)</label>
+              <div className="autoreply-field">
+                <label htmlFor="ar-cooldown">Wait before repeating (minutes)</label>
                 <input
+                  id="ar-cooldown"
                   type="number"
                   min={0}
                   value={cooldownMin}
                   onChange={e => setCooldownMin(Number(e.target.value))}
-                  style={{ width: '100%', padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
                 />
               </div>
             </div>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 12, opacity: 0.8, marginBottom: 4 }}>
-                Priority (lower number matches first)
-              </label>
+            <div className="autoreply-field">
+              <label htmlFor="ar-priority">Rule Priority (lower number checks first)</label>
               <input
+                id="ar-priority"
                 type="number"
                 min={1}
                 value={priority}
                 onChange={e => setPriority(Number(e.target.value))}
-                style={{ width: '100%', padding: '7px 10px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
               />
             </div>
           </div>
 
           {/* Right: Automated Response */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <h3 style={{ margin: 0, fontSize: 16 }}>2. Automated Response</h3>
+          <div className="autoreply-col">
+            <h3>2. What should WhatsMefy send back?</h3>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Response Type</label>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {(['text', 'image', 'video', 'document'] as const).map(t => (
+            <div className="autoreply-field">
+              <span className="autoreply-label">Message Format</span>
+              <div className="autoreply-chip-row">
+                {(['text', 'image', 'video', 'document'] as const).map(kind => (
                   <button
-                    key={t}
+                    key={kind}
                     type="button"
-                    className={replyType === t ? 'btn-primary' : 'btn-secondary'}
-                    style={{ textTransform: 'capitalize', padding: '6px 12px', fontSize: 13 }}
-                    onClick={() => setReplyType(t)}
+                    className={replyType === kind ? 'btn-primary btn-xs cap' : 'btn-secondary btn-xs cap'}
+                    onClick={() => setReplyType(kind)}
                   >
-                    {t}
+                    {kind}
                   </button>
                 ))}
               </div>
             </div>
 
             {replyType !== 'text' && (
-              <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Public Media URL</label>
+              <div className="autoreply-field">
+                <label htmlFor="ar-media-url">Public File or Image Link (URL)</label>
                 <input
+                  id="ar-media-url"
                   type="url"
                   placeholder="https://example.com/pricelist.pdf"
                   value={mediaUrl}
                   onChange={e => setMediaUrl(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit' }}
                 />
               </div>
             )}
 
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                <label style={{ fontSize: 13, fontWeight: 600 }}>
-                  {replyType === 'document' ? 'Document Filename' : 'Reply Message / Caption'}
+            <div className="autoreply-field autoreply-field-grow">
+              <div className="autoreply-label-row">
+                <label htmlFor="ar-reply-body">
+                  {replyType === 'document' ? 'Document Filename' : 'Reply Message'}
                 </label>
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div className="autoreply-chip-row">
                   <button
                     type="button"
-                    className="btn-secondary"
-                    style={{ padding: '2px 8px', fontSize: 12 }}
+                    className="btn-secondary btn-xxs"
                     onClick={() => setReplyBody(b => `${b} {{name}}`.trim())}
                   >
-                    + {'{{name}}'}
+                    + Customer Name
                   </button>
                   <button
                     type="button"
-                    className="btn-secondary"
-                    style={{ padding: '2px 8px', fontSize: 12 }}
+                    className="btn-secondary btn-xxs"
                     onClick={() => setReplyBody(b => `{Hi|Hello|Hey} {{name}}, ${b}`.trim())}
                   >
-                    <Sparkles size={12} /> + Spintax
+                    <Sparkles size={12} aria-hidden="true" /> + Greeting Variation
                   </button>
                 </div>
               </div>
               <textarea
-                rows={5}
+                id="ar-reply-body"
+                rows={6}
                 placeholder="{Hi|Hello} {{name}}! Thanks for reaching out. Here is our price list..."
                 value={replyBody}
                 onChange={e => setReplyBody(e.target.value)}
-                style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border-color)', background: 'var(--bg-primary)', color: 'inherit', resize: 'vertical' }}
               />
+              <p className="autoreply-hint">
+                Tip: <code>{'{{name}}'}</code> inserts the sender’s WhatsApp name, and{' '}
+                <code>{'{Hi|Hello}'}</code> rotates greetings naturally.
+              </p>
             </div>
 
-            <button
-              className="btn-primary"
-              disabled={saving}
-              onClick={handleCreate}
-              style={{ marginTop: 'auto', justifyContent: 'center', padding: '11px 16px' }}
-            >
-              <Bot size={18} /> {saving ? 'Saving...' : 'Save & Activate Rule'}
+            <button type="button" className="btn-primary autoreply-save-btn" disabled={saving} onClick={handleCreate}>
+              <Bot size={18} aria-hidden="true" />
+              <span>{saving ? 'Saving...' : 'Save & Activate Rule'}</span>
             </button>
           </div>
         </div>
@@ -400,86 +429,72 @@ export function AutoReply() {
 
       {/* Active Rules List */}
       {loading ? (
-        <div style={{ padding: 40, textAlign: 'center', opacity: 0.7 }}>Loading auto-reply rules...</div>
+        <div className="autoreply-state-box">Loading auto-reply rules...</div>
       ) : rules.length === 0 ? (
-        <div
-          style={{
-            padding: 48,
-            textAlign: 'center',
-            background: 'var(--bg-secondary)',
-            border: '1px solid var(--border-color)',
-            borderRadius: 12,
-            marginBottom: 24,
-          }}
-        >
-          <Bot size={40} style={{ opacity: 0.4, marginBottom: 12 }} />
-          <h3 style={{ margin: '0 0 6px' }}>No auto-reply rules yet</h3>
-          <p style={{ margin: 0, opacity: 0.7, fontSize: 14 }}>
-            Click <strong>New Auto-Reply</strong> to respond automatically when contacts message keywords like <code>price</code>, <code>info</code>, or <code>yes</code>.
+        <div className="autoreply-empty-box">
+          <Bot size={40} aria-hidden="true" />
+          <h3>No auto-reply rules yet</h3>
+          <p>
+            Pick a starter template above or click <strong>New Auto-Reply</strong> so WhatsMefy answers messages when
+            customers write words like <code>price</code>, <code>info</code>, or <code>hello</code>.
           </p>
+          <button type="button" className="btn-primary" onClick={() => setShowBuilder(true)}>
+            <Plus size={16} aria-hidden="true" />
+            <span>Create your first rule</span>
+          </button>
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 28 }}>
+        <div className="autoreply-rules-list">
           {rules.map(r => {
             const targetSessions = Array.isArray(r.session_ids) ? r.session_ids : [];
             return (
-              <div
-                key={r.id}
-                style={{
-                  background: 'var(--bg-secondary)',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: 12,
-                  padding: 16,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 12,
-                  opacity: r.is_active ? 1 : 0.6,
-                }}
-              >
-                <div style={{ flex: 1, minWidth: 240 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: 16 }}>{r.name}</strong>
-                    <span
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 700,
-                        padding: '2px 8px',
-                        borderRadius: 999,
-                        background: r.is_active ? 'rgba(34,197,94,0.15)' : 'rgba(148,163,184,0.2)',
-                      }}
-                    >
-                      {r.is_active ? 'ACTIVE' : 'PAUSED'}
+              <div key={r.id} className={`autoreply-rule-card ${r.is_active ? '' : 'is-paused'}`}>
+                <div className="autoreply-rule-main">
+                  <div className="autoreply-rule-top">
+                    <strong>{r.name}</strong>
+                    <span className={`autoreply-status-tag ${r.is_active ? 'is-active' : 'is-paused'}`}>
+                      {r.is_active ? 'Active' : 'Paused'}
                     </span>
-                    <span style={{ fontSize: 12, opacity: 0.75 }}>
-                      [{r.match_type}] {r.match_type === 'fallback' ? 'Any unmatched message' : `"${r.keywords}"`}
+                    <span className="autoreply-rule-match">
+                      {r.match_type === 'fallback'
+                        ? 'Fallback · Any unmatched message'
+                        : `${r.match_type.replace('_', ' ')} · "${r.keywords}"`}
                     </span>
                   </div>
-                  <div style={{ fontSize: 13, marginTop: 6, opacity: 0.85 }}>
+                  <p className="autoreply-rule-reply">
                     Reply ({r.reply_type}): <em>{r.reply_body || r.media_url}</em>
-                  </div>
-                  <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+                  </p>
+                  <div className="autoreply-rule-meta">
                     <span>
-                      <Smartphone size={12} style={{ verticalAlign: 'middle' }} /> Sessions:{' '}
+                      <Smartphone size={13} aria-hidden="true" /> Lines:{' '}
                       <strong>
                         {targetSessions.length === 0
-                          ? 'All Sessions'
+                          ? 'All Lines'
                           : targetSessions.map(formatSessionLabel).join(', ')}
                       </strong>
                     </span>
                     <span>Scope: {r.target_scope}</span>
-                    <span><Clock size={12} style={{ verticalAlign: 'middle' }} /> Cooldown: {r.cooldown_min}m</span>
-                    <span><CheckCircle2 size={12} style={{ verticalAlign: 'middle' }} /> Triggered: <strong>{r.hit_count}</strong></span>
+                    <span>
+                      <Clock size={13} aria-hidden="true" /> Cooldown: {r.cooldown_min}m
+                    </span>
+                    <span>
+                      <CheckCircle2 size={13} aria-hidden="true" /> Sent: <strong>{r.hit_count}</strong>
+                    </span>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => handleToggle(r.id)}>
-                    <Power size={14} /> {r.is_active ? 'Disable' : 'Enable'}
+                <div className="autoreply-rule-actions">
+                  <button type="button" className="btn-secondary btn-xs" onClick={() => handleToggle(r.id)}>
+                    <Power size={14} aria-hidden="true" />
+                    <span>{r.is_active ? 'Pause' : 'Enable'}</span>
                   </button>
-                  <button className="btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => handleDelete(r.id)}>
-                    <Trash2 size={14} />
+                  <button
+                    type="button"
+                    className="btn-secondary btn-xs"
+                    onClick={() => handleDelete(r.id)}
+                    aria-label={`Delete ${r.name}`}
+                  >
+                    <Trash2 size={14} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -490,48 +505,37 @@ export function AutoReply() {
 
       {/* Recent Auto-Reply Activity Log */}
       {logs.length > 0 && (
-        <div
-          style={{
-            background: 'var(--bg-secondary)',
-            border: '1px solid var(--border-color)',
-            borderRadius: 12,
-            padding: 18,
-          }}
-        >
-          <h3 style={{ margin: '0 0 12px', fontSize: 16, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <MessageCircleReply size={18} /> Recent Auto-Replies ({logs.length})
+        <section className="autoreply-logs-card">
+          <h3>
+            <MessageCircleReply size={18} aria-hidden="true" /> Recent Auto-Replies ({logs.length})
           </h3>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <div className="autoreply-table-wrap">
+            <table className="autoreply-table">
               <thead>
-                <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border-color)' }}>
-                  <th style={{ padding: 8 }}>Time</th>
-                  <th style={{ padding: 8 }}>Session</th>
-                  <th style={{ padding: 8 }}>Sender</th>
-                  <th style={{ padding: 8 }}>Incoming</th>
-                  <th style={{ padding: 8 }}>Rule</th>
-                  <th style={{ padding: 8 }}>Reply Sent</th>
+                <tr>
+                  <th>Time</th>
+                  <th>Line</th>
+                  <th>Customer</th>
+                  <th>Incoming Message</th>
+                  <th>Rule</th>
+                  <th>Reply Sent</th>
                 </tr>
               </thead>
               <tbody>
                 {logs.map(l => (
-                  <tr key={l.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                    <td style={{ padding: 8, whiteSpace: 'nowrap', opacity: 0.7 }}>
-                      {new Date(l.created_at).toLocaleTimeString()}
-                    </td>
-                    <td style={{ padding: 8, fontSize: 12, opacity: 0.8 }}>
-                      {l.session_id ? formatSessionLabel(l.session_id) : '—'}
-                    </td>
-                    <td style={{ padding: 8 }}>{l.sender_name || l.chat_id}</td>
-                    <td style={{ padding: 8 }}>{l.incoming_text}</td>
-                    <td style={{ padding: 8, fontWeight: 600 }}>{l.rule_name}</td>
-                    <td style={{ padding: 8, opacity: 0.85 }}>{l.reply_sent}</td>
+                  <tr key={l.id}>
+                    <td className="mono">{new Date(l.created_at).toLocaleTimeString()}</td>
+                    <td>{l.session_id ? formatSessionLabel(l.session_id) : '—'}</td>
+                    <td>{l.sender_name || l.chat_id}</td>
+                    <td>{l.incoming_text}</td>
+                    <td className="strong-cell">{l.rule_name}</td>
+                    <td>{l.reply_sent}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

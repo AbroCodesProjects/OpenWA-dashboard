@@ -544,13 +544,7 @@
   }
 }
 
-/* Forced colours drop fills, so the current page and the language in use draw a heavy frame. */
-@media (forced-colors: active) {
-  .language-menu-item.active,
-  .nav-item.active {
-    border: 3px solid CanvasText;
-  }
-}
+/* Forced colours block placed after all nav/workspace rules at bottom of file. */
 
 /* ==================== WhatsMefy Modern White & Emerald Shell ==================== */
 .brand-logo-wrap {
@@ -607,6 +601,291 @@
   top: 22%;
   bottom: 22%;
   width: 3px;
-  border-radius: 0 3px 3px 0;
+  border-start-end-radius: 3px;
+  border-end-end-radius: 3px;
   background: var(--primary-text);
 }
+
+/* ==================== Contextual SaaS Workspace Bar ==================== */
+.workspace-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 50px;
+  padding: 0.6rem 2rem;
+  background: var(--bg-white);
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-topbar-context {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  flex: 1;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.workspace-crumb-group {
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.workspace-crumb-sep {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+[dir='rtl'] .workspace-crumb-sep {
+  transform: scaleX(-1);
+}
+
+.workspace-crumb-current {
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.workspace-crumb-divider {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.workspace-crumb-hint {
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.workspace-quick-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.workspace-quick-link:hover {
+  border-color: var(--primary-text);
+  background: var(--bg-white);
+  text-decoration: none;
+}
+
+.workspace-quick-link svg {
+  color: var(--primary-text);
+}
+
+/* ==================== Workspace Switcher ==================== */
+.workspace-switcher {
+  position: relative;
+  padding: 0 0.75rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-switcher-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-light);
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.workspace-switcher-btn:hover {
+  border-color: var(--primary-text);
+  background: var(--bg-white);
+}
+
+.workspace-switcher-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  flex-shrink: 0;
+}
+
+.workspace-switcher-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.workspace-switcher-name {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-switcher-role {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-transform: capitalize;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-switcher-caret {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.workspace-switcher-menu {
+  position: absolute;
+  inset-inline: 0.75rem;
+  top: calc(100% - 0.25rem);
+  z-index: 130;
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.45rem;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.workspace-switcher-heading {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  padding: 0.3rem 0.45rem 0.15rem;
+}
+
+.workspace-switcher-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.workspace-switcher-item:hover {
+  background: var(--bg-light);
+}
+
+.workspace-switcher-item.active {
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  font-weight: 600;
+}
+
+.workspace-item-copy,
+.workspace-invite-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.workspace-item-name {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-item-role {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  text-transform: capitalize;
+}
+
+.workspace-invite-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 7px;
+  background: var(--bg-light);
+  border: 1px solid var(--border);
+}
+
+.workspace-invite-accept {
+  padding: 0.28rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: var(--primary);
+  color: #0f172a;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.workspace-switcher-manage {
+  margin-top: 0.2rem;
+  padding: 0.45rem 0.55rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary-text);
+  text-decoration: none;
+  text-align: center;
+}
+
+.workspace-switcher-manage:hover {
+  text-decoration: underline;
+}
+
+/* Forced colours drop fills, so the current page and the language in use draw a heavy frame. */
+@media (forced-colors: active) {
+  .language-menu-item.active,
+  .nav-item.active,
+  .workspace-switcher-item.active {
+    border: 3px solid CanvasText;
+  }
+
+  .workspace-invite-accept {
+    border: 1px solid ButtonText;
+  }
+}
+

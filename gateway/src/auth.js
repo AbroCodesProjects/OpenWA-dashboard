@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { config } from './config.js';
 import { q } from './db.js';
 import { burnPasswordCheck, createLimiter, hashPassword, newToken, sha256, verifyPassword } from './security.js';
+import { roleCapabilities, resolveWorkspaceContext } from './workspaceContext.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -11,25 +12,12 @@ const loginByIp = createLimiter({ windowMs: 15 * 60_000, max: 25 });
 const loginByEmail = createLimiter({ windowMs: 15 * 60_000, max: 8 });
 const signupByIp = createLimiter({ windowMs: 60 * 60_000, max: 10 });
 
-// Capabilities the dashboard hides from regular WhatsMefy users. These pages belong to the
-// OpenWA operator (you), not to customers. Real-time events stay off in v1: the gateway does not
-// bridge OpenWA's socket, so the dashboard falls back to polling and a Refresh button.
-const DENIED_PERMISSIONS = [
-  'audit:read',
-  'settings:read',
-  'infra:read',
-  'infra:write',
-  'plugins:read',
-  'plugins:write',
-  'integrations:manage',
-  'apikeys:manage',
-];
-
 // ---------------------------------------------------------------------------------------------
 // Engine type (shown in the dashboard). Best effort and cached: never blocks login.
 // ---------------------------------------------------------------------------------------------
 const engine = { value: undefined, at: 0 };
 async function getEngineType() {
+  if (!config.openwaUrl) return undefined;
   if (Date.now() - engine.at < 5 * 60_000) return engine.value;
   engine.at = Date.now();
   try {
@@ -47,17 +35,30 @@ async function getEngineType() {
   return engine.value;
 }
 
-export async function sessionMeta(user) {
+export async function sessionMeta(actorUser, requestedOrgId = null, precomputedCtx = null) {
+  const ctx = precomputedCtx ?? (await resolveWorkspaceContext(actorUser, requestedOrgId));
+  const caps = roleCapabilities(ctx.org.role);
   return {
     valid: true,
-    // 'operator' can use everything a customer needs. 'scoped' + the denied list hide the
-    // admin-only pages (infrastructure, plugins, logs, OpenWA's own API-key manager).
-    role: 'operator',
+    role: caps.dashboardRole,
     scoped: false,
-    apiKeyId: user.id,
+    apiKeyId: actorUser.id,
     engineType: await getEngineType(),
-    deniedPermissions: DENIED_PERMISSIONS,
-    user: { id: user.id, email: user.email, name: user.name },
+    deniedPermissions: caps.deniedPermissions,
+    user: { id: actorUser.id, email: actorUser.email, name: actorUser.name },
+    workspace: {
+      orgId: ctx.org.id,
+      orgName: ctx.org.name,
+      orgRole: ctx.org.role,
+      isPersonal: ctx.org.isPersonal,
+      memberId: ctx.org.memberId,
+      displayName: ctx.org.displayName,
+      greetingTemplate: ctx.org.greetingTemplate,
+      ownerUserId: ctx.org.ownerUserId,
+    },
+    organizations: ctx.organizations,
+    pendingInvites: ctx.pendingInvites,
+    pendingInvitesCount: ctx.pendingInvites.length,
   };
 }
 
@@ -75,31 +76,44 @@ export function readCookie(req, name) {
   return null;
 }
 
-function setSessionCookie(res, token, maxAgeSeconds) {
-  const parts = [`${config.cookieName}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSeconds}`];
-  if (config.cookieSecure) parts.push('Secure');
+export function readBearerToken(req) {
+  const auth = req.headers.authorization;
+  if (typeof auth !== 'string') return null;
+  const m = /^Bearer\s+(.+)$/i.exec(auth.trim());
+  return m ? m[1].trim() : null;
+}
+
+function setSessionCookie(req, res, token, maxAgeSeconds) {
+  const proto = String(req.get('x-forwarded-proto') || '').split(',')[0].trim().toLowerCase();
+  const origin = String(req.get('origin') || req.get('referer') || '');
+  const isHttps = req.secure || proto === 'https' || origin.startsWith('https://');
+  const sameSite = isHttps ? 'SameSite=None' : 'SameSite=Lax';
+  const parts = [`${config.cookieName}=${token}`, 'Path=/', 'HttpOnly', sameSite, `Max-Age=${maxAgeSeconds}`];
+  if (isHttps) parts.push('Secure', 'Partitioned');
   res.append('Set-Cookie', parts.join('; '));
 }
 
-async function startBrowserSession(res, userId) {
+async function startBrowserSession(req, res, userId) {
   const token = newToken();
   const maxAge = config.sessionTtlDays * 24 * 60 * 60;
   await q(
     `INSERT INTO wm_browser_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + ($3 || ' seconds')::interval)`,
     [sha256(token), userId, String(maxAge)],
   );
-  setSessionCookie(res, token, maxAge);
+  setSessionCookie(req, res, token, maxAge);
+  return token;
 }
 
 const toUser = row => ({ id: row.id, email: row.email, name: row.name, prefix: row.name_prefix });
 
 /**
  * Authenticates a request by WhatsMefy API key (X-API-Key: wm_...) or by the browser session
- * cookie. Sets req.user and req.auth. Cookie requests that change state must carry the
- * X-Requested-With header the dashboard always sends (a cross-site form cannot set it).
+ * cookie/token. Sets req.actor (signed-in human user), req.org (active organization & role), and
+ * req.user (workspace owner so sessions/OpenWA stay isolated per organization).
  */
 export async function authenticate(req, res, next) {
   try {
+    const requestedOrgHeader = req.get('x-workspace-org-id');
     const apiKey = req.get('x-api-key');
     if (apiKey) {
       if (!apiKey.startsWith('wm_')) return unauthorized(res);
@@ -110,16 +124,21 @@ export async function authenticate(req, res, next) {
         [sha256(apiKey)],
       );
       if (!rows[0]) return unauthorized(res);
-      req.user = toUser(rows[0]);
+      const actor = toUser(rows[0]);
+      const ctx = await resolveWorkspaceContext(actor, requestedOrgHeader || null);
+      req.actor = actor;
+      req.user = ctx.workspaceOwner;
+      req.org = ctx.org;
+      req.workspaceCtx = ctx;
       req.auth = { via: 'key', keyId: rows[0].key_id };
       q(`UPDATE wm_api_keys SET last_used_at = now() WHERE id = $1`, [rows[0].key_id]).catch(() => {});
       return next();
     }
 
-    const token = readCookie(req, config.cookieName);
+    const token = readCookie(req, config.cookieName) || readBearerToken(req);
     if (!token) return unauthorized(res);
     const { rows } = await q(
-      `SELECT u.id, u.email, u.name, u.name_prefix
+      `SELECT u.id, u.email, u.name, u.name_prefix, s.active_org_id
          FROM wm_browser_sessions s JOIN wm_users u ON u.id = s.user_id
         WHERE s.token_hash = $1 AND s.expires_at > now()`,
       [sha256(token)],
@@ -128,7 +147,12 @@ export async function authenticate(req, res, next) {
     if (!SAFE_METHODS.has(req.method) && !req.get('x-requested-with')) {
       return res.status(403).json({ message: 'Missing required header.' });
     }
-    req.user = toUser(rows[0]);
+    const actor = toUser(rows[0]);
+    const ctx = await resolveWorkspaceContext(actor, requestedOrgHeader || rows[0].active_org_id || null);
+    req.actor = actor;
+    req.user = ctx.workspaceOwner;
+    req.org = ctx.org;
+    req.workspaceCtx = ctx;
     req.auth = { via: 'cookie', tokenHash: sha256(token) };
     next();
   } catch (err) {
@@ -176,6 +200,7 @@ authRouter.post('/signup', requireXhrHeader, json, async (req, res, next) => {
     // Each user gets a short unique prefix that namespaces their WhatsApp session names inside
     // OpenWA, so two customers can both call a session "main" without colliding.
     let created = false;
+    let assignedPrefix = '';
     for (let attempt = 0; attempt < 5 && !created; attempt += 1) {
       const prefix = `u${randomBytes(3).toString('hex')}-`;
       try {
@@ -186,6 +211,7 @@ authRouter.post('/signup', requireXhrHeader, json, async (req, res, next) => {
           passwordHash,
           prefix,
         ]);
+        assignedPrefix = prefix;
         created = true;
       } catch (err) {
         if (err.code !== '23505') throw err;
@@ -197,9 +223,9 @@ authRouter.post('/signup', requireXhrHeader, json, async (req, res, next) => {
     }
     if (!created) return res.status(500).json({ message: 'Could not create the account. Please try again.' });
 
-    await startBrowserSession(res, id);
-    const meta = await sessionMeta({ id, email, name });
-    res.status(201).json(meta);
+    const sessionToken = await startBrowserSession(req, res, id);
+    const meta = await sessionMeta({ id, email, name, prefix: assignedPrefix });
+    res.status(201).json({ ...meta, sessionToken });
   } catch (err) {
     next(err);
   }
@@ -215,14 +241,17 @@ authRouter.post('/login', requireXhrHeader, json, async (req, res, next) => {
     }
     if (!loginByIp.hit(req.ip) || !loginByEmail.hit(email)) return tooMany(res);
 
-    const { rows } = await q(`SELECT id, email, name, password_hash FROM wm_users WHERE lower(email) = $1`, [email]);
+    const { rows } = await q(
+      `SELECT id, email, name, name_prefix, password_hash FROM wm_users WHERE lower(email) = $1`,
+      [email],
+    );
     const user = rows[0];
     const ok = user ? await verifyPassword(password, user.password_hash) : (await burnPasswordCheck(password), false);
     if (!ok) return res.status(401).json({ message: 'Incorrect email or password.' });
 
     loginByEmail.reset(email);
-    await startBrowserSession(res, user.id);
-    res.json(await sessionMeta(user));
+    const sessionToken = await startBrowserSession(req, res, user.id);
+    res.json({ ...(await sessionMeta(toUser(user))), sessionToken });
   } catch (err) {
     next(err);
   }
@@ -236,7 +265,7 @@ authRouter.post('/session', (req, res) => {
 
 authRouter.get('/session', authenticate, async (req, res, next) => {
   try {
-    res.json(await sessionMeta(req.user));
+    res.json(await sessionMeta(req.actor, req.org?.id, req.workspaceCtx));
   } catch (err) {
     next(err);
   }
@@ -244,12 +273,12 @@ authRouter.get('/session', authenticate, async (req, res, next) => {
 
 authRouter.delete('/session', async (req, res, next) => {
   try {
-    const token = readCookie(req, config.cookieName);
+    const token = readCookie(req, config.cookieName) || readBearerToken(req);
     if (token) {
       if (!req.get('x-requested-with')) return res.status(403).json({ message: 'Missing required header.' });
       await q(`DELETE FROM wm_browser_sessions WHERE token_hash = $1`, [sha256(token)]);
     }
-    setSessionCookie(res, '', 0);
+    setSessionCookie(req, res, '', 0);
     res.status(204).end();
   } catch (err) {
     next(err);

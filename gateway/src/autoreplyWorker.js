@@ -279,6 +279,7 @@ async function syncSessionWebhooks() {
 }
 
 export function startAutoReplyWorker() {
+  if (!config.openwaUrl) return;
   void syncSessionWebhooks();
   setInterval(() => void syncSessionWebhooks(), 30_000);
 }

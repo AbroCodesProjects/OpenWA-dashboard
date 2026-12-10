@@ -3854,6 +3854,444 @@
   }
 }
 
+/* =============================================================================
+   ORGANIZATION TEAM INBOX (Queue Filters, Assignment, Greeting Bar, Notes)
+   ============================================================================= */
+
+.chats-page .chat-team-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  padding-block: 0 0.625rem;
+  padding-inline: 1rem;
+  border-bottom: 1px solid var(--chat-divider);
+  flex-shrink: 0;
+}
+
+.chats-page .chat-team-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-block: 0.25rem;
+  padding-inline: 0.625rem;
+  border-radius: 999px;
+  border: 1px solid var(--chat-divider);
+  background: transparent;
+  color: var(--chat-meta);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.chats-page .chat-team-pill:hover {
+  background: var(--chat-hover);
+  color: var(--text-primary);
+}
+
+.chats-page .chat-team-pill.active {
+  background: var(--chat-pill-active-bg);
+  color: var(--chat-pill-active-text);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.chats-page .chat-team-pill-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.chats-page .chat-item-agent-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.125rem;
+  font-size: 0.725rem;
+  color: var(--chat-meta);
+}
+
+.chats-page .chat-agent-owner {
+  font-weight: 500;
+  color: var(--chat-accent-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 140px;
+}
+
+.chats-page .chat-ticket-status {
+  font-weight: 600;
+}
+
+.chats-page .chat-ticket-status.status-pending {
+  color: var(--warning-text);
+}
+
+.chats-page .chat-ticket-status.status-resolved {
+  color: var(--chat-meta);
+}
+
+/* Room Header Agent Controls */
+.chats-page .room-team-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-inline-end: 0.25rem;
+}
+
+.chats-page .room-team-select,
+.chats-page .room-status-select {
+  height: 32px;
+  padding-block: 0;
+  padding-inline: 0.5rem;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background: var(--chat-panel);
+  color: var(--text-primary);
+  font-size: 0.78125rem;
+  font-weight: 500;
+  max-width: 140px;
+}
+
+.chats-page .room-status-select.status-pending {
+  border-color: color-mix(in srgb, var(--warning-text) 45%, var(--control-border));
+  color: var(--warning-text);
+}
+
+.chats-page .room-status-select.status-resolved {
+  color: var(--chat-meta);
+}
+
+.chats-page .room-claim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 32px;
+  padding-block: 0;
+  padding-inline: 0.625rem;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background: var(--chat-panel);
+  color: var(--text-primary);
+  font-size: 0.78125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.chats-page .room-claim-btn:hover:not(:disabled) {
+  background: var(--chat-hover);
+}
+
+.chats-page .room-claim-btn.claimed {
+  background: var(--chat-pill-active-bg);
+  color: var(--chat-pill-active-text);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.chats-page .room-assignee-tag {
+  font-size: 0.78125rem;
+  color: var(--chat-meta);
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chats-page .room-notes-btn {
+  position: relative;
+}
+
+.chats-page .room-notes-count {
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 2px;
+  min-width: 15px;
+  height: 15px;
+  padding-inline: 3px;
+  border-radius: 999px;
+  background: var(--chat-accent);
+  color: #0f172a;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Greeting Quick-Bar above Composer */
+.chats-page .composer-greeting-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding-block: 0.45rem;
+  padding-inline: 0.875rem;
+  background: var(--chat-panel);
+  border-top: 1px solid var(--chat-divider);
+  font-size: 0.8125rem;
+}
+
+.chats-page .composer-greeting-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  color: var(--chat-accent-text);
+  flex-shrink: 0;
+}
+
+.chats-page .composer-greeting-sent-tag {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--chat-meta);
+}
+
+.chats-page .composer-greeting-preview {
+  flex: 1;
+  min-width: 0;
+  color: var(--chat-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  unicode-bidi: plaintext;
+}
+
+.chats-page .composer-greeting-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
+.chats-page .composer-greeting-btn {
+  padding-block: 0.25rem;
+  padding-inline: 0.625rem;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.chats-page .composer-greeting-btn:hover:not(:disabled) {
+  background: var(--chat-hover);
+}
+
+.chats-page .composer-greeting-btn.primary {
+  background: var(--chat-accent);
+  border-color: var(--chat-accent);
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.chats-page .composer-greeting-btn.primary:hover:not(:disabled) {
+  background: var(--chat-accent-hover);
+}
+
+/* Right Contact Panel: Team Desk & Internal Notes */
+.chats-page .team-desk-section {
+  width: 100%;
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--chat-divider);
+  text-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.chats-page .team-desk-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.chats-page .team-desk-header h4 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.chats-page .team-desk-org-label {
+  font-size: 0.75rem;
+  color: var(--chat-meta);
+}
+
+.chats-page .team-desk-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.chats-page .team-desk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.chats-page .team-desk-field > span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--chat-meta);
+}
+
+.chats-page .team-desk-field select {
+  width: 100%;
+  height: 36px;
+  padding-inline: 0.625rem;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background: var(--bg-light);
+  color: var(--text-primary);
+  font-size: 0.84375rem;
+}
+
+.chats-page .team-desk-assignee-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+}
+
+.chats-page .team-desk-greeting-meta {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--chat-accent-text);
+}
+
+.chats-page .team-notes-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.chats-page .team-notes-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.chats-page .team-notes-privacy {
+  font-size: 0.71875rem;
+  font-weight: 500;
+  color: var(--chat-meta);
+}
+
+.chats-page .team-desk-note-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.chats-page .team-desk-note-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.5rem 0.625rem;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background: var(--bg-light);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.84375rem;
+  resize: vertical;
+  outline: none;
+}
+
+.chats-page .team-desk-note-form textarea:focus {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 1px var(--focus-ring);
+}
+
+.chats-page .team-desk-note-form button {
+  align-self: flex-end;
+}
+
+.chats-page .team-notes-empty {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--chat-meta);
+}
+
+.chats-page .team-notes-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.chats-page .team-note-item {
+  padding: 0.625rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--chat-divider);
+  background: var(--bg-light);
+}
+
+.chats-page .team-note-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.chats-page .team-note-author {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.chats-page .team-note-time {
+  color: var(--chat-meta);
+  margin-inline-end: auto;
+}
+
+.chats-page .team-note-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2rem;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--chat-meta);
+  cursor: pointer;
+}
+
+.chats-page .team-note-delete:hover {
+  color: var(--error-text);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.chats-page .team-note-body {
+  margin: 0;
+  font-size: 0.84375rem;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  unicode-bidi: plaintext;
+}
+
+@media (max-width: 768px) {
+  .chats-page .room-team-controls {
+    display: none;
+  }
+
+  .chats-page .composer-greeting-preview {
+    display: none;
+  }
+}
+
 /* Forced colours drop fills and shadows: the search boxes and the composer draw an outline on focus, the open chat, the
    highlighted template and a toggle that is on draw a heavy frame, and the send, scroll and create buttons a frame. */
 @media (forced-colors: active) {
@@ -3865,6 +4303,8 @@
 
   .chats-page .slash-template-item.active,
   .chats-page .chat-item-card.active,
+  .chats-page .chat-team-pill.active,
+  .chats-page .room-claim-btn.claimed,
   .chats-page .icon-btn.active,
   .chats-page .btn-input-accessory.active,
   .chats-page .status-compose-modal .compose-type-toggle button.active {
@@ -3873,7 +4313,8 @@
 
   .chats-page .btn-send-message,
   .chats-page .scroll-to-bottom-btn,
-  .chats-page .new-group-create {
+  .chats-page .new-group-create,
+  .chats-page .composer-greeting-btn.primary {
     border: 1px solid ButtonText;
   }
 }

@@ -153,8 +153,8 @@ const NOT_TYPED_TEXT = new Set([
 /** A field whose type is an expression: the types it can take, and why it is one field. Keyed by file and expression. */
 const COMPUTED_TYPE = new Map<string, { types: readonly string[]; why: string }>([
   [
-    "pages/Login.tsx: showKey ? 'text' : 'password'",
-    { types: ['text', 'password'], why: 'the API key, readable while it is shown' },
+    "pages/Login.tsx: showPassword ? 'text' : 'password'",
+    { types: ['text', 'password'], why: 'the password, readable while it is shown' },
   ],
   [
     'pages/Plugins.tsx: inputType',

@@ -1,6 +1,6 @@
 // Auth-lifecycle helpers: logout cleanup and startup re-validation decisions.
 
-import type { UserRole } from '../types/role';
+import type { OrganizationSummary, PendingInviteSummary, UserRole, WorkspaceInfo } from '../types/role';
 
 const USER_ROLES: readonly UserRole[] = ['admin', 'operator', 'viewer'];
 
@@ -11,6 +11,11 @@ export const DASHBOARD_CSRF_HEADER_VALUE = 'OpenWA-Dashboard';
 export const AUTH_SYNC_CHANNEL_NAME = 'openwa_auth';
 export const AUTH_SYNC_STORAGE_KEY = 'openwa_auth_sync';
 export const DENIED_PERMISSIONS_STORAGE_KEY = 'openwa_denied_permissions';
+export const SESSION_TOKEN_STORAGE_KEY = 'wm_session_token';
+export const ACTIVE_ORG_ID_STORAGE_KEY = 'wm_active_org_id';
+export const WORKSPACE_STORAGE_KEY = 'wm_workspace_info';
+export const ORGANIZATIONS_STORAGE_KEY = 'wm_organizations_list';
+export const PENDING_INVITES_STORAGE_KEY = 'wm_pending_invites';
 
 /** Accept only a compact, unique list of capability strings from session metadata. */
 export function normalizeDeniedPermissions(value: unknown): string[] {
@@ -149,10 +154,43 @@ export function setActiveApiKeyId(apiKeyId: string | null): void {
   }
 }
 
+export function getFallbackSessionToken(): string | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  return sessionStorage.getItem(SESSION_TOKEN_STORAGE_KEY);
+}
+
+export function setFallbackSessionToken(token: string | null): void {
+  if (typeof sessionStorage === 'undefined') return;
+  if (token) {
+    sessionStorage.setItem(SESSION_TOKEN_STORAGE_KEY, token);
+  } else {
+    sessionStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
+  }
+}
+
+export function getActiveOrgId(): string | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  return sessionStorage.getItem(ACTIVE_ORG_ID_STORAGE_KEY);
+}
+
+export function setActiveOrgId(orgId: string | null): void {
+  if (typeof sessionStorage === 'undefined') return;
+  if (orgId) {
+    sessionStorage.setItem(ACTIVE_ORG_ID_STORAGE_KEY, orgId);
+  } else {
+    sessionStorage.removeItem(ACTIVE_ORG_ID_STORAGE_KEY);
+  }
+}
+
 /** Clear all non-secret session metadata and any legacy API key from tab storage. */
 export function clearSessionMetadata(): void {
   sessionStorage.removeItem(ACTIVE_API_KEY_ID_STORAGE_KEY);
   sessionStorage.removeItem(LEGACY_API_KEY_STORAGE_KEY);
+  sessionStorage.removeItem(SESSION_TOKEN_STORAGE_KEY);
+  sessionStorage.removeItem(ACTIVE_ORG_ID_STORAGE_KEY);
+  sessionStorage.removeItem(WORKSPACE_STORAGE_KEY);
+  sessionStorage.removeItem(ORGANIZATIONS_STORAGE_KEY);
+  sessionStorage.removeItem(PENDING_INVITES_STORAGE_KEY);
   sessionStorage.removeItem('openwa_user_role');
   sessionStorage.removeItem('openwa_engine_type');
   sessionStorage.removeItem('openwa_key_scoped');
@@ -202,6 +240,9 @@ export type StartupValidation =
       engineType?: string;
       apiKeyId?: string;
       deniedPermissions?: string[];
+      workspace?: WorkspaceInfo | null;
+      organizations?: OrganizationSummary[];
+      pendingInvites?: PendingInviteSummary[];
     }
   | { action: 'logout' }
   | { action: 'keep' };
@@ -224,6 +265,9 @@ export function resolveStartupValidation(
     scoped?: unknown;
     apiKeyId?: unknown;
     deniedPermissions?: unknown;
+    workspace?: unknown;
+    organizations?: unknown;
+    pendingInvites?: unknown;
   } | null,
 ): StartupValidation {
   if (status === 401 || status === 403) return { action: 'logout' };
@@ -234,6 +278,15 @@ export function resolveStartupValidation(
     if (typeof body.apiKeyId === 'string' && body.apiKeyId.length > 0) decision.apiKeyId = body.apiKeyId;
     if (Array.isArray(body.deniedPermissions)) {
       decision.deniedPermissions = normalizeDeniedPermissions(body.deniedPermissions);
+    }
+    if (body.workspace && typeof body.workspace === 'object') {
+      decision.workspace = body.workspace as WorkspaceInfo;
+    }
+    if (Array.isArray(body.organizations)) {
+      decision.organizations = body.organizations as OrganizationSummary[];
+    }
+    if (Array.isArray(body.pendingInvites)) {
+      decision.pendingInvites = body.pendingInvites as PendingInviteSummary[];
     }
     return decision;
   }

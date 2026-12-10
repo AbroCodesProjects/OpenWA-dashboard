@@ -1,12 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ErrorBoundary } from './ErrorBoundary';
 import {
   LayoutDashboard,
   Smartphone,
   MessageSquare,
-  Megaphone,
   Bot,
   Users,
   UserPlus,
@@ -30,11 +29,16 @@ import {
   Languages,
   UserCheck,
   KeyRound,
+  QrCode,
+  ChevronRight,
+  Building2,
+  ChevronsUpDown,
+  Check,
 } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
 import { useRole, type UserRole } from '../hooks/useRole';
 import { languageOptions, resolveSupportedLanguage, rtlLanguages, type SupportedLanguage } from '../i18n';
-import { healthApi, infraApi } from '../services/api';
+import { healthApi, infraApi, orgApi } from '../services/api';
 import { isComposingKey } from '../utils/composition';
 import { canAccessDashboardPage, type DashboardPagePath } from '../utils/dashboardAccess';
 import './Layout.css';
@@ -45,22 +49,31 @@ interface LayoutProps {
 }
 
 // unscopedOnly: every route behind the page refuses a key restricted to selected sessions, whatever its role.
-const allNavItems = [
-  { to: '/', icon: LayoutDashboard, key: 'dashboard' as const, section: 'Workspace', adminOnly: false },
-  { to: '/sessions', icon: Smartphone, key: 'sessions' as const, section: 'Workspace', adminOnly: false },
-  { to: '/chats', icon: MessageSquare, key: 'chats' as const, section: 'Workspace', adminOnly: false },
-  { to: '/contacts', icon: Users, key: 'contacts' as const, section: 'Workspace', adminOnly: false },
-  { to: '/autoreply', icon: Bot, key: 'autoreply' as const, section: 'Growth & Automation', adminOnly: false },
-  { to: '/autosaver', icon: UserPlus, key: 'autosaver' as const, section: 'Growth & Automation', adminOnly: false },
-  { to: '/number-checker', icon: UserCheck, key: 'numberChecker' as const, section: 'Growth & Automation', adminOnly: false },
-  { to: '/templates', icon: ClipboardList, key: 'templates' as const, section: 'Developer & Account', adminOnly: false },
-  { to: '/webhooks', icon: Webhook, key: 'webhooks' as const, section: 'Developer & Account', adminOnly: false },
-  { to: '/api-keys', icon: Key, key: 'apiKeys' as const, section: 'Developer & Account', adminOnly: true, unscopedOnly: true },
-  { to: '/message-tester', icon: Send, key: 'messageTester' as const, section: 'Developer & Account', adminOnly: false },
-  { to: '/account', icon: KeyRound, key: 'account' as const, section: 'Developer & Account', adminOnly: false },
-  { to: '/infrastructure', icon: Server, key: 'infrastructure' as const, section: 'System', adminOnly: true, unscopedOnly: true },
-  { to: '/plugins', icon: Puzzle, key: 'plugins' as const, section: 'System', adminOnly: true, unscopedOnly: true },
-  { to: '/logs', icon: FileText, key: 'logs' as const, section: 'System', adminOnly: true },
+const allNavItems: Array<{
+  to: DashboardPagePath;
+  icon: typeof LayoutDashboard;
+  key: string;
+  label?: string;
+  section: string;
+  adminOnly: boolean;
+  unscopedOnly?: boolean;
+}> = [
+  { to: '/', icon: LayoutDashboard, key: 'dashboard', section: 'Workspace', adminOnly: false },
+  { to: '/sessions', icon: Smartphone, key: 'sessions', section: 'Workspace', adminOnly: false },
+  { to: '/chats', icon: MessageSquare, key: 'chats', section: 'Workspace', adminOnly: false },
+  { to: '/contacts', icon: Users, key: 'contacts', section: 'Workspace', adminOnly: false },
+  { to: '/team', icon: Building2, key: 'team', label: 'Team & Agents', section: 'Workspace', adminOnly: false },
+  { to: '/autoreply', icon: Bot, key: 'autoreply', section: 'Growth & Automation', adminOnly: false },
+  { to: '/autosaver', icon: UserPlus, key: 'autosaver', section: 'Growth & Automation', adminOnly: false },
+  { to: '/number-checker', icon: UserCheck, key: 'numberChecker', section: 'Growth & Automation', adminOnly: false },
+  { to: '/templates', icon: ClipboardList, key: 'templates', section: 'Developer & Account', adminOnly: false },
+  { to: '/webhooks', icon: Webhook, key: 'webhooks', section: 'Developer & Account', adminOnly: false },
+  { to: '/api-keys', icon: Key, key: 'apiKeys', section: 'Developer & Account', adminOnly: true, unscopedOnly: true },
+  { to: '/message-tester', icon: Send, key: 'messageTester', section: 'Developer & Account', adminOnly: false },
+  { to: '/account', icon: KeyRound, key: 'account', section: 'Developer & Account', adminOnly: false },
+  { to: '/infrastructure', icon: Server, key: 'infrastructure', section: 'System', adminOnly: true, unscopedOnly: true },
+  { to: '/plugins', icon: Puzzle, key: 'plugins', section: 'System', adminOnly: true, unscopedOnly: true },
+  { to: '/logs', icon: FileText, key: 'logs', section: 'System', adminOnly: true },
 ];
 
 const themeIcons = { light: Sun, dark: Moon, system: Monitor };
@@ -85,7 +98,14 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
     }),
   });
 
-  const { scoped, deniedPermissions = [] } = useRole();
+  const {
+    scoped,
+    deniedPermissions = [],
+    workspace,
+    organizations = [],
+    pendingInvites = [],
+    applySessionPayload,
+  } = useRole();
   const updateCheckDenied = deniedPermissions.includes('infra:read');
   const navItems = allNavItems.filter(
     item =>
@@ -97,19 +117,16 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
-  // Collapsing is a desktop preference: the phone drawer has no collapse control, so it never renders collapsed,
-  // and the flag stays as it was for when the window widens again.
   const collapsed = isCollapsed && !isMobile;
-  // Show the build-time version immediately, then replace it with the live running version from the
-  // backend so a stale-built bundle can't display the wrong number. Falls back silently on error.
   const [version, setVersion] = useState(__APP_VERSION__);
-  // A newer published release, shown to admins as a link to its notes. The route is ADMIN-only, refuses a
-  // session-scoped key and a key blocked from infra:read, and answers quietly when GitHub is unreachable or the check
-  // is turned off.
   const [update, setUpdate] = useState<{ latest: string; url: string } | null>(null);
   const [isLanguageMenuOpen, setIsLanguageMenuOpen] = useState(false);
+  const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
+  const [switchingOrgId, setSwitchingOrgId] = useState<string | null>(null);
   const languageMenuRef = useRef<HTMLDivElement>(null);
   const languageButtonRef = useRef<HTMLButtonElement>(null);
+  const workspaceMenuRef = useRef<HTMLDivElement>(null);
+  const workspaceButtonRef = useRef<HTMLButtonElement>(null);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -225,6 +242,57 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
     };
   }, [isLanguageMenuOpen]);
 
+  useEffect(() => {
+    if (!isWorkspaceMenuOpen) return;
+
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!workspaceMenuRef.current?.contains(event.target as Node)) {
+        setIsWorkspaceMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      setIsWorkspaceMenuOpen(false);
+      if (workspaceMenuRef.current?.contains(document.activeElement)) workspaceButtonRef.current?.focus();
+    };
+
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    window.addEventListener('keydown', closeOnEscape, true);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick);
+      window.removeEventListener('keydown', closeOnEscape, true);
+    };
+  }, [isWorkspaceMenuOpen]);
+
+  const handleSwitchOrg = async (orgId: string) => {
+    if (orgId === workspace?.orgId || switchingOrgId) return;
+    setSwitchingOrgId(orgId);
+    try {
+      const result = await orgApi.switchOrg(orgId);
+      applySessionPayload?.(result.session, { bumpSocket: true, clearCache: true });
+      setIsWorkspaceMenuOpen(false);
+    } catch {
+      // Errors surface on subsequent page refreshes or team view
+    } finally {
+      setSwitchingOrgId(null);
+    }
+  };
+
+  const handleQuickAcceptInvite = async (memberId: string) => {
+    if (switchingOrgId) return;
+    setSwitchingOrgId(memberId);
+    try {
+      const result = await orgApi.acceptInvite(memberId, true);
+      applySessionPayload?.(result.session, { bumpSocket: true, clearCache: true });
+      setIsWorkspaceMenuOpen(false);
+    } catch {
+      // Handled gracefully
+    } finally {
+      setSwitchingOrgId(null);
+    }
+  };
+
   const toggleCollapse = () => setIsCollapsed(!isCollapsed);
   const toggleMobile = () => setIsMobileOpen(!isMobileOpen);
 
@@ -237,6 +305,28 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
     void i18n.changeLanguage(language);
   };
   const isRtl = rtlLanguages.includes(currentLang);
+  const activeNav = navItems.find(item => (item.to === '/' ? pathname === '/' : pathname.startsWith(item.to)));
+  const routeHints: Record<string, string> = {
+    '/': 'Overview of your connected WhatsApp lines, leads, and automation tools',
+    '/sessions': 'Link WhatsApp numbers by scanning a QR code just like WhatsApp Web',
+    '/contacts': 'Organize customer lists from spreadsheets or sync directly from chats',
+    '/team': 'Invite agents by email, set roles & greeting templates, and switch organizations',
+    '/autoreply': 'Set up instant automatic answers when customers message keywords',
+    '/autosaver': 'Automatically save new leads into your WhatsApp phonebook',
+    '/number-checker': 'Verify which phone numbers are active on WhatsApp before messaging',
+    '/templates': 'Save reusable message scripts so your team replies faster',
+    '/webhooks': 'Forward WhatsApp events automatically to external apps or workflows',
+    '/api-keys': 'Manage access keys for team tools and external integrations',
+    '/message-tester': 'Send a safe test message to check your WhatsApp line',
+    '/account': 'Check your plan limits and manage API keys for external tools',
+    '/infrastructure': 'Monitor server storage and gateway configuration',
+    '/plugins': 'Install and configure extra workflow extensions',
+    '/logs': 'Inspect recent system activity and troubleshooting events',
+  };
+  const showWorkspaceTopbar = !isMobile && !pathname.startsWith('/chats');
+  const activeSectionLabel = activeNav ? activeNav.section : 'Workspace';
+  const activePageLabel = activeNav ? (activeNav.label ?? t(`nav.${activeNav.key}`)) : t('nav.dashboard');
+  const activeHint = routeHints[activeNav?.to ?? '/'] ?? routeHints['/'];
 
   return (
     <div className="layout">
@@ -309,10 +399,96 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
           )}
         </div>
 
+        {!collapsed && workspace && (
+          <div className="workspace-switcher" ref={workspaceMenuRef}>
+            <button
+              ref={workspaceButtonRef}
+              type="button"
+              className="workspace-switcher-btn"
+              onClick={() => setIsWorkspaceMenuOpen(open => !open)}
+              aria-expanded={isWorkspaceMenuOpen}
+              title={`${workspace.orgName} (${workspace.orgRole})`}
+            >
+              <span className="workspace-switcher-icon" aria-hidden="true">
+                <Building2 size={15} />
+              </span>
+              <span className="workspace-switcher-text">
+                <span className="workspace-switcher-name">{workspace.orgName}</span>
+                <span className="workspace-switcher-role">
+                  {workspace.orgRole}
+                  {pendingInvites.length > 0 ? ` · ${pendingInvites.length} invite${pendingInvites.length > 1 ? 's' : ''}` : ''}
+                </span>
+              </span>
+              <ChevronsUpDown size={14} className="workspace-switcher-caret" aria-hidden="true" />
+            </button>
+
+            {isWorkspaceMenuOpen && (
+              <div className="workspace-switcher-menu" role="group" aria-label="Switch organization workspace">
+                <div className="workspace-switcher-heading">Your Workspaces</div>
+                {organizations.map(org => {
+                  const isCurrent = org.id === workspace.orgId;
+                  return (
+                    <button
+                      key={org.id}
+                      type="button"
+                      className={`workspace-switcher-item ${isCurrent ? 'active' : ''}`}
+                      disabled={switchingOrgId === org.id}
+                      onClick={() => handleSwitchOrg(org.id)}
+                    >
+                      <span className="workspace-item-copy">
+                        <span className="workspace-item-name">{org.name}</span>
+                        <span className="workspace-item-role">
+                          {org.role}
+                          {org.isPersonal ? ' · Personal' : ''}
+                        </span>
+                      </span>
+                      {isCurrent && <Check size={14} aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+
+                {pendingInvites.length > 0 && (
+                  <>
+                    <div className="workspace-switcher-heading">Pending Invitations</div>
+                    {pendingInvites.map(inv => (
+                      <div key={inv.memberId} className="workspace-invite-card">
+                        <div className="workspace-invite-copy">
+                          <span className="workspace-item-name">{inv.orgName}</span>
+                          <span className="workspace-item-role">Invited as {inv.role}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="workspace-invite-accept"
+                          disabled={switchingOrgId === inv.memberId}
+                          onClick={() => handleQuickAcceptInvite(inv.memberId)}
+                        >
+                          Accept
+                        </button>
+                      </div>
+                    ))}
+                  </>
+                )}
+
+                <Link
+                  to="/team"
+                  className="workspace-switcher-manage"
+                  onClick={() => {
+                    setIsWorkspaceMenuOpen(false);
+                    handleNavClick();
+                  }}
+                >
+                  Manage Team &amp; Invites
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
         <nav className="sidebar-nav">
-          {navItems.map(({ to, icon: Icon, key, section }, index) => {
-            const label = t(`nav.${key}`);
+          {navItems.map(({ to, icon: Icon, key, label: explicitLabel, section }, index) => {
+            const label = explicitLabel ?? t(`nav.${key}`);
             const showSection = !collapsed && (index === 0 || navItems[index - 1].section !== section);
+            const showInviteBadge = to === '/team' && pendingInvites.length > 0;
             return (
               <div key={to} className="nav-group-entry">
                 {showSection && <div className="nav-section-label">{section}</div>}
@@ -324,7 +500,12 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
                   title={label}
                 >
                   <Icon size={19} />
-                  {!collapsed && <span>{label}</span>}
+                  {!collapsed && (
+                    <span>
+                      {label}
+                      {showInviteBadge ? ` (${pendingInvites.length})` : ''}
+                    </span>
+                  )}
                 </NavLink>
               </div>
             );
@@ -387,6 +568,30 @@ export function Layout({ onLogout, userRole }: LayoutProps) {
         className={`main-content ${collapsed ? 'expanded' : ''} ${isMobile ? 'mobile' : ''}`}
         inert={isMobile && isMobileOpen}
       >
+        {showWorkspaceTopbar && (
+          <div className="workspace-topbar">
+            <div className="workspace-topbar-context">
+              <span className="workspace-crumb-group">{activeSectionLabel}</span>
+              <ChevronRight size={14} className="workspace-crumb-sep" aria-hidden="true" />
+              <span className="workspace-crumb-current">{activePageLabel}</span>
+              <span className="workspace-crumb-divider" aria-hidden="true">·</span>
+              <span className="workspace-crumb-hint">{activeHint}</span>
+            </div>
+            <div className="workspace-topbar-actions">
+              {pathname !== '/sessions' ? (
+                <Link to="/sessions" className="workspace-quick-link">
+                  <QrCode size={15} aria-hidden="true" />
+                  <span>Link WhatsApp</span>
+                </Link>
+              ) : (
+                <Link to="/chats" className="workspace-quick-link">
+                  <MessageSquare size={15} aria-hidden="true" />
+                  <span>Open Team Inbox</span>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
         <ErrorBoundary resetKey={pathname}>
           <Outlet />
         </ErrorBoundary>

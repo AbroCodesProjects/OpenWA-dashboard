@@ -1,0 +1,313 @@
+.contacts-page {
+  padding: 2rem;
+  width: 100%;
+  box-sizing: border-box;
+  max-width: 1260px;
+}
+
+.contacts-page .contacts-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.contacts-page .contacts-header-actions .btn-primary,
+.contacts-page .contacts-header-actions .btn-secondary {
+  white-space: nowrap;
+}
+
+.contacts-page .contacts-session-select {
+  width: auto;
+  min-width: 160px;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background-color: var(--bg-white);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+}
+
+.contacts-page .contacts-explainer {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.9rem 1.15rem;
+  margin-bottom: 1.5rem;
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.contacts-page .contacts-explainer svg {
+  color: var(--primary-text);
+  margin-top: 0.15rem;
+}
+
+.contacts-page .contacts-newlist-bar {
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.contacts-page .contacts-newlist-bar input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background-color: var(--bg-white);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+.contacts-page .contacts-state-box,
+.contacts-page .contacts-empty-inline {
+  padding: 2rem;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.contacts-page .contacts-empty-box {
+  padding: 3rem 1.5rem;
+  text-align: center;
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.contacts-page .contacts-empty-box svg {
+  color: var(--text-muted);
+}
+
+.contacts-page .contacts-empty-box h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.contacts-page .contacts-empty-box p {
+  margin: 0 0 0.5rem;
+  max-width: 50ch;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.contacts-page .contacts-list-tabs {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.contacts-page .contacts-list-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-white);
+  box-shadow: var(--shadow-sm);
+}
+
+.contacts-page .contacts-list-chip.is-active {
+  border-color: var(--primary-text);
+  box-shadow: 0 0 0 1px var(--primary-text);
+}
+
+.contacts-page .contacts-list-select {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  padding: 0.15rem 0.35rem;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+}
+
+.contacts-page .contacts-list-select strong {
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.contacts-page .contacts-list-select span {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.contacts-page .btn-xxs {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.contacts-page .contacts-card {
+  background: var(--bg-white);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.contacts-page .contacts-import-card {
+  margin-bottom: 1.25rem;
+}
+
+.contacts-page .contacts-import-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+}
+
+.contacts-page .contacts-import-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.contacts-page .contacts-import-head p {
+  margin: 0.2rem 0 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.contacts-page .contacts-import-card textarea {
+  width: 100%;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--control-border);
+  background-color: var(--bg-white);
+  color: var(--text-primary);
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+  font-size: 0.84rem;
+}
+
+.contacts-page .contacts-import-card textarea:focus {
+  outline: none;
+  border-color: var(--focus-ring);
+  box-shadow:
+    0 0 0 1px var(--focus-ring),
+    0 0 0 3px var(--primary-soft);
+}
+
+.contacts-page .contacts-import-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.85rem;
+}
+
+.contacts-page .contacts-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.contacts-page .contacts-search-box {
+  position: relative;
+  flex: 1 1 240px;
+  max-width: 380px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.85rem;
+  background: var(--bg-white);
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+}
+
+.contacts-page .contacts-search-box svg {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.contacts-page .contacts-search-box input {
+  width: 100%;
+  border: none;
+  background: none;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  padding: 0.15rem 0;
+}
+
+.contacts-page .contacts-search-box input:focus {
+  outline: none;
+}
+
+.contacts-page .contacts-search-box:focus-within {
+  border-color: var(--focus-ring);
+  box-shadow:
+    0 0 0 1px var(--focus-ring),
+    0 0 0 3px var(--primary-soft);
+}
+
+.contacts-page .contacts-table-wrap {
+  overflow-x: auto;
+}
+
+.contacts-page .contacts-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+.contacts-page .contacts-table th,
+.contacts-page .contacts-table td {
+  padding: 0.65rem 0.75rem;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary);
+}
+
+.contacts-page .contacts-table th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.contacts-page .contacts-table .end-col {
+  text-align: end;
+}
+
+.contacts-page .contacts-table td.mono {
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+}
+
+.contacts-page .contacts-table td.strong-cell {
+  font-weight: 600;
+}
+
+@media (max-width: 768px) {
+  .contacts-page {
+    padding: 1rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .contacts-page .contacts-search-box:focus-within {
+    outline: 2px solid var(--focus-ring);
+  }
+}

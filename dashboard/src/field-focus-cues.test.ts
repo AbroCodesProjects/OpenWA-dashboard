@@ -41,9 +41,18 @@ const FOCUS_CUES: [string, string[]][] = [
       "input[type='radio']:not(.toggle-switch input):focus-visible",
     ],
   ],
+  ['pages/Account.css', ['.account-page .account-create input:focus']],
   [
     'pages/ApiKeys.css',
     ['.api-keys-page .modal-body > textarea:focus', '.api-keys-page .permission-search:focus-within'],
+  ],
+  [
+    'pages/AutoReply.css',
+    ['.autoreply-page .autoreply-field input:focus', '.autoreply-page .autoreply-field textarea:focus'],
+  ],
+  [
+    'pages/AutoSaver.css',
+    ['.autosaver-page .autosaver-card input:focus', '.autosaver-page .autosaver-card textarea:focus'],
   ],
   [
     'pages/Chats.css',
@@ -72,7 +81,12 @@ const FOCUS_CUES: [string, string[]][] = [
       ".chats-page .status-compose-modal input[type='url']:focus",
       '.chats-page .status-compose-modal select:focus',
       ".chats-page .status-compose-modal input[type='color']:focus",
+      '.chats-page .team-desk-note-form textarea:focus',
     ],
+  ],
+  [
+    'pages/Contacts.css',
+    ['.contacts-page .contacts-import-card textarea:focus', '.contacts-page .contacts-search-box:focus-within'],
   ],
   [
     'pages/Infrastructure.css',
@@ -130,6 +144,15 @@ const FOCUS_CUES: [string, string[]][] = [
       '.templates-page .template-form input:focus',
       '.templates-page .template-form textarea:focus',
       '.templates-page .placeholder-list input:focus',
+    ],
+  ],
+  [
+    'pages/Team.css',
+    [
+      ".team-page input[type='text']:focus",
+      ".team-page input[type='email']:focus",
+      '.team-page select:focus',
+      '.team-page textarea:focus',
     ],
   ],
   [
